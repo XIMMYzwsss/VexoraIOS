@@ -1,18 +1,43 @@
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Native/Appearance/Repaint.h"
 #import "NowPlaying.h"
 #import "Native/Appearance/Appearance.h"
 
-static const CGFloat kArtRadius = 12;
+static const CGFloat kArtRadius = 14;
 
 static BOOL backdropOn(void) {
     return SGFlag(SGKeyPlayerBackdrop, NO);
 }
 
+static char kNativeGrabberKey;
+
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    SGHideLiquidGlassIn(((UIViewController *)self).viewIfLoaded);
+    UIView *host = ((UIViewController *)self).viewIfLoaded;
+    if (!host) return;
+    SGHideLiquidGlassIn(host);
+    SGForEachView(host, ^(UIView *view) {
+        NSString *ident = view.accessibilityIdentifier;
+        if ([ident isEqualToString:@"now-playing-minimize-button"] || [ident hasPrefix:@"now-playing-context"]) view.alpha = 0;
+        if (![view isKindOfClass:UILabel.class]) return;
+        UILabel *label = (UILabel *)view;
+        NSString *text = (label.text.length ? label.text : label.attributedText.string).lowercaseString;
+        if ([text hasPrefix:@"playing"]) label.alpha = 0;
+    });
+    UIView *grabber = objc_getAssociatedObject(host, &kNativeGrabberKey);
+    if (!grabber) {
+        grabber = [UIView new];
+        grabber.userInteractionEnabled = NO;
+        grabber.backgroundColor = [UIColor colorWithWhite:1 alpha:0.38];
+        grabber.layer.cornerRadius = 2.5;
+        grabber.layer.cornerCurve = kCACornerCurveContinuous;
+        objc_setAssociatedObject(host, &kNativeGrabberKey, grabber, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (grabber.superview != host) [host addSubview:grabber];
+    grabber.bounds = CGRectMake(0, 0, 36, 5);
+    grabber.center = CGPointMake(CGRectGetMidX(host.bounds), 12);
 }
 %end
 

@@ -6,7 +6,7 @@
 
 const CGFloat SGRSideMargin = 16;
 const CGFloat SGRGrid = 8;
-const CGFloat SGRRadiusArtwork = 12;
+const CGFloat SGRRadiusArtwork = 14;
 const CGFloat SGRRadiusCard = 16;
 const CGFloat SGRRadiusCover = 8;
 const CGFloat SGRRadiusThumb = 6;

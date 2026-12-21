@@ -24,6 +24,7 @@
 // The geometry is re-applied on every layout pass of the units, since a new track rebuilds the
 // elements inside them, and it is undone before the player closes: the bar morphs back into a full
 // size cover, which a thumbnail would not match.
+#import <math.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -54,7 +55,7 @@ static const CGFloat kLivingHeight = 200;
 // The lines on their own: the controls under them fade after this long without a touch.
 static const NSTimeInterval kRest = 4;
 
-static char kOverlayKey, kPlateKey, kTitleKey, kStackKey;
+static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey;
 static BOOL sg_open;
 static BOOL sg_moving;                      // the transition is in flight, so no layout pass may re-place it
 static __weak UIView *sg_host;              // SPTNowPlayingView
@@ -271,7 +272,11 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
     overlay.thumb.bounds = (CGRect){CGPointZero, cover.size};
     overlay.thumb.center = CGPointMake(CGRectGetMidX(cover), CGRectGetMidY(cover));
     overlay.cover.frame = overlay.thumb.bounds;
+    overlay.cover.layer.cornerRadius = SGRRadiusArtwork;
+    overlay.cover.layer.cornerCurve = kCACornerCurveContinuous;
+    overlay.cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(overlay.thumb, &kPlateKey);
+    plate.cornerRadius = SGRRadiusArtwork;
     plate.bounds = overlay.thumb.bounds;
     plate.center = CGPointMake(CGRectGetMidX(overlay.thumb.bounds), CGRectGetMidY(overlay.thumb.bounds));
     overlay.stage.bounds = (CGRect){CGPointZero, stage.size};
@@ -628,6 +633,62 @@ static void replace(void) {
 }
 %end
 
+static UILabel *labelInside(UIView *root) {
+    if ([root isKindOfClass:UILabel.class]) return (UILabel *)root;
+    __block UILabel *found = nil;
+    SGForEachView(root, ^(UIView *view) {
+        if (!found && [view isKindOfClass:UILabel.class]) found = (UILabel *)view;
+    });
+    return found;
+}
+
+static BOOL addLikeControl(UIView *view) {
+    NSString *name = NSStringFromClass(view.class).lowercaseString;
+    NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
+    NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+    if ([name containsString:@"addto"] || [name containsString:@"likebutton"] || [ident containsString:@"add-to"]
+        || [ident containsString:@"like"] || [label hasPrefix:@"add"] || [label containsString:@"remove from"]
+        || [label isEqualToString:@"like"] || [label hasPrefix:@"liked"]) return YES;
+    return NO;
+}
+
+// The Music app keeps the title and artist on the left. Spotify's add button beside them goes, and
+// the type is set to the screenshots: a bold title and a quieter artist.
+static void musicTitleRow(UIView *host) {
+    if (!host) return;
+    UIView *titleRoot = SGRFindByIdentifier(host, @"now-playing-title-label", &kTitleKey);
+    UIView *artistRoot = SGRFindByIdentifier(host, @"now-playing-subtitle-label", &kSubtitleKey);
+    UILabel *title = labelInside(titleRoot);
+    UILabel *artist = labelInside(artistRoot);
+    if (title) {
+        title.textColor = UIColor.whiteColor;
+        UIFont *font = [UIFont systemFontOfSize:MAX(title.font.pointSize, 20) weight:UIFontWeightBold];
+        if (![title.font.fontName isEqualToString:font.fontName] || fabs(title.font.pointSize - font.pointSize) > 0.5) title.font = font;
+    }
+    if (artist) {
+        artist.textColor = [UIColor colorWithWhite:1 alpha:0.62];
+        UIFont *font = [UIFont systemFontOfSize:MAX(artist.font.pointSize, 16) weight:UIFontWeightRegular];
+        if (![artist.font.fontName isEqualToString:font.fontName] || fabs(artist.font.pointSize - font.pointSize) > 0.5) artist.font = font;
+    }
+    UIView *row = sg_titleElement.superview;
+    if (![row isKindOfClass:UIStackView.class]) row = host;
+    for (UIView *view in row.subviews) {
+        if (view == sg_titleElement) continue;
+        BOOL hide = addLikeControl(view);
+        if (!hide) {
+            __block BOOL nested = NO;
+            SGForEachView(view, ^(UIView *child) {
+                if (!nested && addLikeControl(child)) nested = YES;
+            });
+            hide = nested;
+        }
+        if (!hide) continue;
+        view.alpha = 0;
+        view.userInteractionEnabled = NO;
+        view.accessibilityElementsHidden = YES;
+    }
+}
+
 %hook _TtC20NowPlaying_ModesImpl23InformationElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -645,6 +706,7 @@ static void replace(void) {
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"redesign player: the title rides on %@ %@", NSStringFromClass(element.class), NSStringFromCGRect(element.frame)); });
     }
+    musicTitleRow(host);
     replace();
 }
 %end
@@ -776,7 +838,7 @@ static SGRPortraitLyricsController *sg_page;
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = 10;
+    _cover.layer.cornerRadius = SGRRadiusArtwork;
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     _cover.image = art;
     [self.view addSubview:_cover];

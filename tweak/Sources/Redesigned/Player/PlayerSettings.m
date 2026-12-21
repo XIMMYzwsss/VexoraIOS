@@ -436,7 +436,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGNotedSection(@"Controls", @[
                        SGOptionRow(@"Show Sing button", @"Karaoke control in the player lyrics", SGRKeyPlayerKaraokeButton),
                        SGOptionRow(@"Show Translate button", @"Pronunciation and translation in the player lyrics", SGRKeyPlayerTranslateButton),
-                       SGOptionRow(@"Show volume slider", @"Off by default", SGRKeyPlayerVolume),
+                       SGSwitchRow(@"Show volume slider", @"On by default, as the Music app has", SGRKeyPlayerVolume),
                        SGSwitchRow(@"Hide volume slider thumb", @"Keep the slider usable without the white dot", SGRKeyHidePlayerVolumeThumb),
                        SGOptionRow(@"Match time slider", @"Align its width and track with song progress", SGRKeyPlayerVolumeMatchSlider),
                        SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover)],

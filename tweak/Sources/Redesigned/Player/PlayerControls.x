@@ -186,6 +186,11 @@ static void playGlyph(UIView *host) {
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     playGlyph(host);
+    // The Music app's transport is previous, play and next. Shuffle and repeat stay in the ⋯ menu.
+    static char kShuffleKey, kRepeatKey;
+    UIView *scope = host.superview ?: host;
+    SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.ShuffleButton", &kShuffleKey));
+    SGRPlayerVanish(SGRFindByIdentifier(scope, @"Nowplaying-RepeatButton", &kRepeatKey));
 }
 %end
 
