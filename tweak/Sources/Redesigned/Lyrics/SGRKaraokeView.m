@@ -1957,13 +1957,8 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
                           [UIImageSymbolConfiguration configurationWithPointSize:kExtrasGlyph weight:UIImageSymbolWeightSemibold]];
         // The system's glass, which turns solid under Reduce Transparency by itself; before iOS 26, the
         // Kit's solid fill in its place.
-        UIButtonConfiguration *config;
-        if (@available(iOS 26.0, *)) {
-            config = [UIButtonConfiguration glassButtonConfiguration];
-        } else {
-            config = [UIButtonConfiguration filledButtonConfiguration];
-            config.baseBackgroundColor = SGRSolidGlassFill();
-        }
+        UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+        config.baseBackgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
         config.image = glyph;
         config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
         config.baseForegroundColor = UIColor.whiteColor;

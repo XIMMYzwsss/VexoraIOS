@@ -9,4 +9,6 @@ UIVisualEffectView *SGGlassAt(UIView *host, NSUInteger index);
 void SGHideGlassFrom(UIView *host, NSUInteger count);
 // Glass takes its shape from cornerConfiguration on iOS 26; layer.cornerRadius is the fallback.
 void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule);
+// Hide Spotify / UIKit liquid-glass panes under root. Blur views stay.
+void SGHideLiquidGlassIn(UIView *root);
 

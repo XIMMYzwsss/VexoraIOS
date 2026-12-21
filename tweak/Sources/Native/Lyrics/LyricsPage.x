@@ -2,8 +2,6 @@
 #import "Native/Player/NowPlaying.h"
 #import "Native/Appearance/Repaint.h"
 
-static char kPageGlassKey;
-
 static UIView *clearAncestors(UIView *view) {
     UIView *top = view;
     for (UIView *v = view; v && ![v isKindOfClass:UIWindow.class]
@@ -24,19 +22,13 @@ static UIView *clearAncestors(UIView *view) {
 
 - (void)layoutSubviews {
     %orig;
-    if (!SGFlag(SGKeyLyricsCard, NO)) return;
     UIView *page = (UIView *)self;
     if (page.bounds.size.height < 200) return;
+    SGHideLiquidGlassIn(page);
+    if (!SGFlag(SGKeyLyricsCard, NO)) return;
 
     page.layer.backgroundColor = NULL;
     sg_lyricsPageRoot = clearAncestors(page);
-
-    UIVisualEffectView *glass = SGGlassFor(page, &kPageGlassKey);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    glass.frame = page.bounds;
-    glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    // Full bleed, so the shape is spelled out: a fresh pane does not promise square corners.
-    SGShapeGlass(glass, 0, NO);
 }
 %end
 

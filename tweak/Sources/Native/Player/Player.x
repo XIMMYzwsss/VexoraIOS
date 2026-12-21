@@ -3,39 +3,16 @@
 #import "NowPlaying.h"
 #import "Native/Appearance/Appearance.h"
 
-static const CGFloat kButtonMin = 36, kButtonMax = 48;
 static const CGFloat kArtRadius = 12;
 
 static BOOL backdropOn(void) {
     return SGFlag(SGKeyPlayerBackdrop, NO);
 }
 
-#pragma mark - glass behind the header buttons
-
-static void glassBehindRoundButtons(UIViewController *unit) {
-    if (!SGFlag(SGKeyPlayer, NO)) return;
-    UIView *host = unit.viewIfLoaded;
-    UIStackView *row = SGRowIn(host);
-    if (!row) return;
-    [row layoutIfNeeded];
-    NSUInteger index = 0;
-    for (UIView *child in row.arrangedSubviews) {
-        CGRect f = SGFrameIn(child, host);
-        if (child.hidden || child.alpha == 0 || f.size.width < 20 || f.size.height < 20) continue;
-        if (f.size.width > f.size.height * 1.4) continue;
-        CGFloat side = MAX(kButtonMin, MIN(MAX(f.size.width, f.size.height), kButtonMax));
-        UIVisualEffectView *glass = SGGlassAt(host, index++);
-        if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        glass.frame = CGRectMake(CGRectGetMidX(f) - side / 2, CGRectGetMidY(f) - side / 2, side, side);
-        SGShapeGlass(glass, side / 2, YES);
-    }
-    SGHideGlassFrom(host, index);
-}
-
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    glassBehindRoundButtons((UIViewController *)self);
+    SGHideLiquidGlassIn(((UIViewController *)self).viewIfLoaded);
 }
 %end
 
@@ -91,9 +68,10 @@ static UIView *backdropIn(UIView *plane) {
 %hook _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    if (!backdropOn()) return;
     UIView *plane = ((UIViewController *)self).viewIfLoaded;
     if (!plane || plane.bounds.size.height < 200) return;
+    SGHideLiquidGlassIn(plane);
+    if (!backdropOn()) return;
     sg_npvBackdropRoot = plane;
     UIView *backdrop = backdropIn(plane);
     for (UIView *sub in plane.subviews) {

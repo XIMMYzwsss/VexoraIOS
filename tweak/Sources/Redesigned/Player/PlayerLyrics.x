@@ -609,6 +609,7 @@ static void replace(void) {
     UIView *host = ((UIViewController *)self).viewIfLoaded;
     if (!host || host.bounds.size.height < kLivingHeight) return;
     sg_player = (UIViewController *)self;
+    SGHideLiquidGlassIn(host);
     if (sg_host != host) {
         sg_host = host;
         [host addGestureRecognizer:[SGRPlayerTouchWatcher new]];

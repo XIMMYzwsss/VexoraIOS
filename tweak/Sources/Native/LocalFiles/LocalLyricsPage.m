@@ -29,8 +29,6 @@ static const CGFloat kCurrentScale = 1.06, kOtherAlpha = 0.5;
     NSInteger _current;
 }
 
-static char kCloseGlassKey;
-
 static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, UIColor *color) {
     UILabel *label = [UILabel new];
     label.font = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:[UIFont systemFontOfSize:size weight:weight]];
@@ -62,6 +60,9 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
     [_close setImage:[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]]
             forState:UIControlStateNormal];
     _close.tintColor = UIColor.whiteColor;
+    _close.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
+    _close.layer.cornerRadius = 22;
+    _close.layer.cornerCurve = kCACornerCurveContinuous;
     _close.accessibilityLabel = @"Close";
     _close.translatesAutoresizingMaskIntoConstraints = NO;
     [_close addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
@@ -111,9 +112,7 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UIVisualEffectView *glass = SGGlassFor(_close, &kCloseGlassKey);
-    glass.frame = _close.bounds;
-    SGShapeGlass(glass, _close.bounds.size.height / 2, YES);
+    SGHideLiquidGlassIn(self.view);
     // Room above the first line and below the last for either to be scrolled to the middle.
     CGFloat half = _scroll.bounds.size.height / 2;
     _scroll.contentInset = UIEdgeInsetsMake(24, 0, half, 0);

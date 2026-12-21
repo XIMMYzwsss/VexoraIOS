@@ -16,20 +16,15 @@ static const NSInteger kMostResults = 6;
 
 @implementation SGRLyricsResultsList {
     UITableView *_table;
-    UIVisualEffectView *_glass;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.backgroundColor = [UIColor colorWithWhite:0.12 alpha:1];
     self.layer.cornerRadius = 26;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     self.clipsToBounds = YES;
-    UIVisualEffect *effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-    if (@available(iOS 26.0, *)) effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-    _glass = [[UIVisualEffectView alloc] initWithEffect:effect];
-    _glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self addSubview:_glass];
     _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _table.backgroundColor = UIColor.clearColor;
     _table.dataSource = self;
@@ -43,7 +38,6 @@ static const NSInteger kMostResults = 6;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _glass.frame = self.bounds;
     _table.frame = self.bounds;
 }
 
@@ -88,7 +82,6 @@ static const NSInteger kMostResults = 6;
 @end
 
 @implementation SGRLyricsSongPill {
-    UIVisualEffectView *_glass;
     UIButton *_play;
     UITextField *_field;
     SGRLyricsResultsList *_results;
@@ -100,23 +93,16 @@ static const NSInteger kMostResults = 6;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIVisualEffect *effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
-    if (@available(iOS 26.0, *)) {
-        UIGlassEffect *glass = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
-        glass.interactive = YES;
-        effect = glass;
-    }
-    _glass = [[UIVisualEffectView alloc] initWithEffect:effect];
-    _glass.clipsToBounds = YES;
-    _glass.layer.cornerCurve = kCACornerCurveContinuous;
-    [self addSubview:_glass];
+    self.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.96];
+    self.clipsToBounds = YES;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
 
     _playing = YES;
     _play = [UIButton buttonWithType:UIButtonTypeSystem];
     _play.tintColor = UIColor.whiteColor;
     _play.accessibilityLabel = @"Pause preview";
     [_play addTarget:self action:@selector(playTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
-    [_glass.contentView addSubview:_play];
+    [self addSubview:_play];
     [self showPlayIcon];
 
     _field = [UITextField new];
@@ -136,15 +122,14 @@ static const NSInteger kMostResults = 6;
     _field.leftViewMode = UITextFieldViewModeAlways;
     _field.delegate = self;
     [_field addTarget:self action:@selector(typed) forControlEvents:UIControlEventEditingChanged];
-    [_glass.contentView addSubview:_field];
+    [self addSubview:_field];
     return self;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat h = self.bounds.size.height;
-    _glass.frame = self.bounds;
-    _glass.layer.cornerRadius = h / 2;
+    self.layer.cornerRadius = h / 2;
     _play.frame = CGRectMake(8, 0, h, h);
     _field.frame = CGRectMake(h + 4, 0, self.bounds.size.width - h - 16, h);
     _results.frame = self.resultsHost.bounds;

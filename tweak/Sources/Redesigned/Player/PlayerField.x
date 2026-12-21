@@ -141,6 +141,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     %orig;
     UIView *plane = ((UIViewController *)self).viewIfLoaded;
     if (!plane || plane.bounds.size.height < 200) return;
+    SGHideLiquidGlassIn(plane);
     SGRArtworkField *field = fieldIn(plane);
     sg_field = field;
     if (field.superview != plane) [plane addSubview:field];
@@ -236,7 +237,7 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
         @"ios-feature-encoreexperiments.new_npv_slider_enabled": @YES,
         @"ios-feature-nowplaying.bottom_sheet_queue_enabled": @YES,
         @"ios-feature-nowplaying-elements.enable_connect_bottom_sheet": @YES,
-        @"ios-feature-nowplaying.sheet_style_npv": @YES,
+        @"ios-feature-nowplaying.sheet_style_npv": @NO,
         // Art around the play disc would sit under a bare glyph.
         @"ios-feature-nowplaying-elements.mixing_play_button": @NO,
     } mutableCopy];

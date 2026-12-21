@@ -44,6 +44,23 @@ void SGHideGlassFrom(UIView *host, NSUInteger count) {
     for (NSUInteger i = count; i < panes.count; i++) panes[i].hidden = YES;
 }
 
+void SGHideLiquidGlassIn(UIView *root) {
+    if (!root) return;
+    Class glassEffect = NSClassFromString(@"UIGlassEffect");
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:root];
+    while (stack.count) {
+        UIView *view = stack.lastObject;
+        [stack removeLastObject];
+        NSString *name = NSStringFromClass(view.class);
+        BOOL liquidPane = [view isKindOfClass:UIVisualEffectView.class] && glassEffect
+            && [((UIVisualEffectView *)view).effect isKindOfClass:glassEffect];
+        BOOL liquidDecor = ([name containsString:@"LiquidGlass"] || [name containsString:@"GlassEffect"])
+            && !view.userInteractionEnabled;
+        if (liquidPane || liquidDecor) view.hidden = YES;
+        [stack addObjectsFromArray:view.subviews];
+    }
+}
+
 void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule) {
     Class config = NSClassFromString(@"UICornerConfiguration");
     Class cornerRadius = NSClassFromString(@"UICornerRadius");

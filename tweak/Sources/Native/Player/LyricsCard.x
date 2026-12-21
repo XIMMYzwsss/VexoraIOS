@@ -2,9 +2,6 @@
 #import "NowPlaying.h"
 #import "Native/Appearance/Repaint.h"
 
-static const CGFloat kCardRadius = 16;
-static char kCardGlassKey;
-
 #pragma mark - the card in the player's scroll list
 
 // The cell around the card, the view Spotify paints and rounds.
@@ -19,17 +16,12 @@ static UIView *cellAround(UIView *view) {
 %hook _TtC22Lyrics_CardElementImpl8CardView
 - (void)layoutSubviews {
     %orig;
-    if (!SGFlag(SGKeyLyricsCard, NO)) return;
     UIView *cell = cellAround((UIView *)self);
     // A card PlayerDeclutter.x collapsed reports no height; leave it alone.
     if (!cell || cell.bounds.size.height < 40) return;
+    SGHideLiquidGlassIn(cell);
+    if (!SGFlag(SGKeyLyricsCard, NO)) return;
     sg_lyricsCardRoot = cell;
-    SGStripBackgrounds(cell);
-    UIVisualEffectView *glass = SGGlassFor(cell, &kCardGlassKey);
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    glass.frame = cell.bounds;
-    glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    SGShapeGlass(glass, kCardRadius, NO);
 }
 %end
 

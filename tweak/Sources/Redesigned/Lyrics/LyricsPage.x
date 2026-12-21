@@ -4,7 +4,7 @@
 #import "LyricsLook.h"
 #import "SGRKaraokeView.h"
 
-static char kPageGlassKey, kBackdropKey, kObsKey;
+static char kBackdropKey, kObsKey;
 static const NSInteger kLyricsSolidBackgroundTag = 88002;
 static const NSInteger kLyricsRadialGlowTagA = 88003;
 static const NSInteger kLyricsRadialGlowTagB = 88004;
@@ -96,8 +96,7 @@ static void layoutLyricsBackdrop(UIView *page) {
         page.opaque = YES;
         page.backgroundColor = UIColor.blackColor;
         SGRLyricsPaintBackdrop(backdrop);
-        UIVisualEffectView *glass = SGGlassFor(page, &kPageGlassKey);
-        glass.hidden = YES;
+        SGHideLiquidGlassIn(page);
         return;
     }
 
@@ -108,10 +107,8 @@ static void layoutLyricsBackdrop(UIView *page) {
     page.layer.backgroundColor = NULL;
 
     hideSpotifyGlass(shell, backdrop);
+    SGHideLiquidGlassIn(page);
     if (coverMode) refreshRadialColors(backdrop);
-
-    UIVisualEffectView *glass = SGGlassFor(page, &kPageGlassKey);
-    glass.hidden = YES;
 }
 
 %hook _TtC32Lyrics_FullscreenElementPageImpl14FullscreenView

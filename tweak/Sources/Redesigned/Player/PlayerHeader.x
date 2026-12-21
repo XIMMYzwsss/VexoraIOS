@@ -4,7 +4,7 @@
 #import "Player.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 
-static char kGlassKey, kCloseKey, kMoreKey, kPillKey, kPillViewKey, kContextIdKey;
+static char kCloseKey, kMoreKey, kPillViewKey, kContextIdKey;
 
 static void glassInside(UIViewController *unit, NSArray<NSString *> *identifiers, const void **findKeys) {
     UIView *host = unit.viewIfLoaded;
@@ -21,7 +21,6 @@ static void glassInside(UIViewController *unit, NSArray<NSString *> *identifiers
             }
             continue;
         }
-        SGRGlassInside(button, &kGlassKey, SGRGlassCircleSize);
         if ([identifiers[i] isEqualToString:@"Context menu"]) {
             SGPlayerMenuWatchMoreButton(button);
             SGRPlayerMenuWatchMoreButton(button);
@@ -162,7 +161,10 @@ static void pillBehindContext(UIViewController *unit) {
     box.center = CGPointMake(midX, midY);
     box.hidden = NO;
     box.alpha = 1;
-    SGRGlassCapsuleInside(box, &kPillKey, box.bounds.size, YES);
+    box.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
+    box.layer.cornerRadius = height / 2;
+    box.layer.cornerCurve = kCACornerCurveContinuous;
+    box.clipsToBounds = YES;
 
     label.adjustsFontSizeToFitWidth = YES;
     label.minimumScaleFactor = 0.65;

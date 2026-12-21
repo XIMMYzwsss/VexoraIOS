@@ -152,7 +152,7 @@ static void scaleEveryCover(BOOL animated) {
 // It is a speed like the menu's, so with Pitch follows speed on (until switched off) it also plays an
 // octave higher, the way a record does. The native look's copy is in Native/Player/PlayerGestures.x.
 static const double kHoldSpeed = 2;
-static char kHoldKey, kBadgeGlassKey;
+static char kHoldKey;
 
 @interface SGRCoverHold : UILongPressGestureRecognizer
 @end
@@ -202,6 +202,10 @@ static char kHoldKey, kBadgeGlassKey;
         _badgeLabel.attributedText = text;
         _badgeLabel.textAlignment = NSTextAlignmentCenter;
         _badge = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 92, 34)];
+        _badge.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+        _badge.layer.cornerRadius = 17;
+        _badge.layer.cornerCurve = kCACornerCurveContinuous;
+        _badge.clipsToBounds = YES;
         _badge.userInteractionEnabled = NO;
         _badgeLabel.frame = _badge.bounds;
         _badgeLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -210,10 +214,8 @@ static char kHoldKey, kBadgeGlassKey;
     if (!_badge) return;
     _badgeShown = shown;
     UIView *badge = _badge, *label = _badgeLabel;
-    // Made again by the Kit if Reduce Transparency changed: then it is a solid fill, which fades by alpha.
-    UIView *shape = SGRGlassCapsuleInside(badge, &kBadgeGlassKey, badge.bounds.size, NO);
     void (^state)(BOOL) = ^(BOOL on) {
-        SGRShowGlass(shape, on);
+        badge.alpha = on ? 1 : 0;
         label.alpha = on ? 1 : 0;
     };
     if (shown) {

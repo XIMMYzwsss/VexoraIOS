@@ -1,11 +1,10 @@
 #import "Core/SGCore.h"
 #import "SGRSingControl.h"
 #import "Shared/Sing/SGSingController.h"
-#import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import <objc/runtime.h>
 
-static char kControlKey, kPanelGlass;
+static char kControlKey;
 
 static const CGFloat kSide = 44;               // the button, and the capsule's width
 static const CGFloat kOpenHeight = 144;        // the capsule with the slider out above the button
@@ -408,22 +407,13 @@ static SGRSingLook lookOf(SGSingState state) {
     CGFloat stretch = _expanded && !SGRReduceMotion() ? _stretch : 0;
     CGFloat extension = fabs(stretch) * 16, width = kSide + fabs(stretch) * 2;
     _panel.frame = CGRectMake((kSide - width) / 2, -extension / 2 + stretch * 6, width, CGRectGetHeight(self.bounds) + extension);
-    UIView *glass = SGRGlassCapsuleInside(_panel, &kPanelGlass, _panel.bounds.size, NO);
-    UIView *content = glass;
-    if ([glass isKindOfClass:UIVisualEffectView.class]) {
-        UIVisualEffectView *pane = (id)glass;
-        if (@available(iOS 26.0, *)) {
-            if ([pane.effect isKindOfClass:UIGlassEffect.class] && !((UIGlassEffect *)pane.effect).interactive) {
-                UIGlassEffect *effect = [(UIGlassEffect *)pane.effect copy];
-                effect.interactive = YES; pane.effect = effect;
-            }
-        }
-        content = pane.contentView;
-    }
-    glass.userInteractionEnabled = YES;
-    glass.accessibilityElementsHidden = NO;
+    UIView *content = _panel;
+    content.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.94];
+    content.userInteractionEnabled = YES;
+    content.accessibilityElementsHidden = NO;
     content.clipsToBounds = YES;
     content.layer.cornerRadius = width / 2;
+    content.layer.cornerCurve = kCACornerCurveContinuous;
     for (UIView *view in @[_fill, _button]) if (view.superview != content) [content addSubview:view];
     if (_expanded) { if (_slider.superview != content) [content insertSubview:_slider belowSubview:_button]; }
     else [_slider removeFromSuperview];
