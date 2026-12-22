@@ -20,7 +20,7 @@ static char kNativeGrabberKey;
     SGHideLiquidGlassIn(host);
     SGForEachView(host, ^(UIView *view) {
         NSString *ident = view.accessibilityIdentifier;
-        if ([ident isEqualToString:@"now-playing-minimize-button"] || [ident hasPrefix:@"now-playing-context"]) view.alpha = 0;
+        if ([ident isEqualToString:@"now-playing-minimize-button"] || [ident isEqualToString:@"Context menu"] || [ident hasPrefix:@"now-playing-context"]) view.alpha = 0;
         if (![view isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)view;
         NSString *text = (label.text.length ? label.text : label.attributedText.string);

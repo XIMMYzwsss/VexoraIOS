@@ -33,6 +33,9 @@ void SGRPlayerApplyBackgroundToField(SGRArtworkField *field, SGRPlayerBackground
 void SGRPlayerMenuWatchMoreButton(UIView *button);
 void SGRPlayerTapMore(void);
 void SGRPlayerPlaceGrabber(UIView *player);
+void SGRPlayerStripTopChrome(UIView *player);
+void SGRPlayerUpdateMusicShift(UIView *player);
+CGFloat SGRPlayerMusicShift(void);
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);

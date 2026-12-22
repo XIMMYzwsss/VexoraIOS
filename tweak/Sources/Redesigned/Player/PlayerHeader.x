@@ -1,6 +1,7 @@
 // Player redesign: the header is the Music app's. A grabber sits at the top of the player, Spotify's
 // minimize chevron and playlist line go, and the ⋯ moves to the title row. Swipe down still dismisses
 // the player, and the chevron stays hittable in the leading corner. No glass is drawn on any of it.
+#import <math.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -10,6 +11,7 @@
 
 static char kCloseKey, kMoreKey, kGrabberKey, kContextIdKey;
 static __weak UIView *sg_moreButton;
+static CGFloat sg_musicShift;
 
 static void watchMore(UIViewController *unit) {
     UIView *host = unit.viewIfLoaded;
@@ -84,6 +86,103 @@ void SGRPlayerPlaceGrabber(UIView *player) {
     grabber.alpha = 1;
 }
 
+CGFloat SGRPlayerMusicShift(void) {
+    return SGRPlayerLyricsOpen() ? 0 : sg_musicShift;
+}
+
+void SGRPlayerUpdateMusicShift(UIView *player) {
+    if (!player || SGRPlayerLyricsOpen()) {
+        sg_musicShift = 0;
+        return;
+    }
+    static char kTitleMeasureKey;
+    UIView *title = SGRFindByIdentifier(player, @"now-playing-title-label", &kTitleMeasureKey);
+    if (!title) return;
+    CGRect drawn = [title convertRect:title.bounds toView:player];
+    // The last shift is already in the drawn frame, so take it back out before measuring.
+    CGFloat currentTop = CGRectGetMinY(drawn) - sg_musicShift;
+    CGFloat target = player.bounds.size.height * 0.555;
+    if (SGRPlayerSquareCoverShown()) {
+        CGRect cover = SGRPlayerCoverFrameIn(player);
+        if (!CGRectIsNull(cover) && cover.size.height > 80) target = CGRectGetMaxY(cover) + 18;
+    }
+    CGFloat shift = round(target - currentTop);
+    if (shift > 8) shift = 0;
+    if (shift < -150) shift = -150;
+    sg_musicShift = shift;
+}
+
+static UIView *findMore(UIView *root) {
+    UIView *more = SGRFindByIdentifier(root, @"Context menu", &kMoreKey);
+    if (more) return more;
+    __block UIView *found = nil;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || [NSStringFromClass(view.class) containsString:@"SGRGlyphButton"]) return;
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
+        if ([ident containsString:@"context menu"] || [label isEqualToString:@"more"] || [label containsString:@"context menu"]
+            || [label containsString:@"more options"]) found = view;
+    });
+    return found;
+}
+
+void SGRPlayerStripTopChrome(UIView *player) {
+    if (!player) return;
+    UIView *more = findMore(player);
+    if (more) {
+        sg_moreButton = more;
+        SGPlayerMenuWatchMoreButton(more);
+        SGRPlayerMenuWatchMoreButton(more);
+        more.alpha = 0;
+        more.userInteractionEnabled = YES;
+    }
+    UIView *minimize = SGRFindByIdentifier(player, @"now-playing-minimize-button", &kCloseKey);
+    if (minimize) {
+        minimize.alpha = 0;
+        minimize.userInteractionEnabled = YES;
+    }
+
+    CGFloat band = player.safeAreaInsets.top + 96;
+    SGForEachView(player, ^(UIView *view) {
+        if (view == player) return;
+        NSString *ident = view.accessibilityIdentifier ?: @"";
+        if ([ident isEqualToString:@"now-playing-title-label"] || [ident isEqualToString:@"now-playing-subtitle-label"]) return;
+        if ([ident hasPrefix:@"now-playing-context"] || [ident isEqualToString:@"Context menu"]
+            || [ident isEqualToString:@"now-playing-minimize-button"]) {
+            view.alpha = 0;
+            return;
+        }
+        CGRect frame = [view convertRect:view.bounds toView:player];
+        if (CGRectGetMidY(frame) > band || frame.size.height < 2) return;
+        BOOL text = [view isKindOfClass:UILabel.class] || [NSStringFromClass(view.class) containsString:@"Marquee"];
+        BOOL pill = frame.size.height <= 40 && frame.size.width >= 72 && frame.size.width <= player.bounds.size.width - 70
+            && fabs(CGRectGetMidX(frame) - CGRectGetMidX(player.bounds)) < 36;
+        BOOL topButton = [view isKindOfClass:UIControl.class] && frame.size.width <= 52 && frame.size.height <= 52
+            && (CGRectGetMinX(frame) < 64 || CGRectGetMaxX(frame) > player.bounds.size.width - 64);
+        if (text || pill || topButton) {
+            if (text && [view isKindOfClass:UILabel.class]) {
+                NSString *value = visibleText((UILabel *)view);
+                if (value.length) SGListeningRememberContext(value);
+            }
+            view.alpha = 0;
+            if (pill || text) view.accessibilityElementsHidden = YES;
+        }
+    });
+
+    // The header unit itself: hide every child so a pill that is not a label still goes.
+    SGForEachView(player, ^(UIView *view) {
+        UIResponder *owner = view.nextResponder;
+        if (![owner isKindOfClass:UIViewController.class] || ((UIViewController *)owner).viewIfLoaded != view) return;
+        if (![NSStringFromClass(owner.class) containsString:@"HeaderElementsUnit"]) return;
+        for (UIView *child in view.subviews) {
+            if (child == objc_getAssociatedObject(player, &kGrabberKey)) continue;
+            child.alpha = 0;
+        }
+    });
+
+    SGRPlayerPlaceGrabber(player);
+}
+
 static void musicHeader(UIViewController *unit) {
     UIView *host = unit.viewIfLoaded;
     if (!host) return;
@@ -128,7 +227,7 @@ static void musicHeader(UIViewController *unit) {
 
     UIView *player = host;
     while (player.superview && player.bounds.size.height < player.superview.bounds.size.height - 1) player = player.superview;
-    SGRPlayerPlaceGrabber(player.window ? player : host);
+    SGRPlayerStripTopChrome(player.window ? player : host);
 }
 
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit

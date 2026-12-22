@@ -238,7 +238,7 @@ static void placeTitleRow(SGRLyricsLayout l) {
     UIView *info = sg_info.viewIfLoaded;
     if (!info) return;
     [SGRowIn(info) layoutIfNeeded];
-    CGFloat lift = sg_open ? l.lift : 0, shift = sg_open ? l.shift : 0;
+    CGFloat lift = sg_open ? l.lift : SGRPlayerMusicShift(), shift = sg_open ? l.shift : 0;
     CGAffineTransform rise = CGAffineTransformMakeTranslation(0, round(lift));
     if (!CGAffineTransformEqualToTransform(info.transform, rise)) info.transform = rise;
     UIView *title = sg_titleElement;
@@ -615,7 +615,13 @@ static void replace(void) {
     if (!host || host.bounds.size.height < kLivingHeight) return;
     sg_player = (UIViewController *)self;
     SGHideLiquidGlassIn(host);
-    SGRPlayerPlaceGrabber(host);
+    SGRPlayerStripTopChrome(host);
+    SGRPlayerUpdateMusicShift(host);
+    __weak UIView *weakHost = host;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *player = weakHost;
+        if (player) SGRPlayerStripTopChrome(player);
+    });
     if (sg_host != host) {
         sg_host = host;
         [host addGestureRecognizer:[SGRPlayerTouchWatcher new]];
@@ -746,6 +752,10 @@ static void musicTitleRow(UIView *host) {
 - (void)viewDidLayoutSubviews {
     %orig;
     sg_duration = (UIViewController *)self;
+    UIView *duration = ((UIViewController *)self).viewIfLoaded;
+    CGAffineTransform music = CGAffineTransformMakeTranslation(0, SGRPlayerMusicShift());
+    if (duration && !SGRPlayerLyricsOpen() && !CGAffineTransformEqualToTransform(duration.transform, music)) duration.transform = music;
+    else if (duration && SGRPlayerLyricsOpen() && !CGAffineTransformIsIdentity(duration.transform)) duration.transform = CGAffineTransformIdentity;
     replace();
 }
 %end
