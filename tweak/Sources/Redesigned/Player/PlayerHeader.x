@@ -33,21 +33,30 @@ static void watchMore(UIViewController *unit) {
 
 static UIView *findMore(UIView *root);
 
+static UIControl *controlIn(UIView *view) {
+    if ([view isKindOfClass:UIControl.class]) return (UIControl *)view;
+    for (UIView *sub in view.subviews) {
+        UIControl *found = controlIn(sub);
+        if (found) return found;
+    }
+    return nil;
+}
+
 void SGRPlayerTapMore(void) {
     UIView *more = sg_moreButton;
     if (!more && sg_morePlayer) more = findMore(sg_morePlayer);
+    if (!more) {
+        UIView *player = sg_morePlayer;
+        if (player) more = findMore(player);
+    }
     if (more) sg_moreButton = more;
     if (!more) return;
-    if ([more isKindOfClass:UIControl.class]) {
-        [(UIControl *)more sendActionsForControlEvents:UIControlEventTouchUpInside];
+    UIControl *control = controlIn(more);
+    if (control) {
+        [control sendActionsForControlEvents:UIControlEventTouchUpInside];
         return;
     }
-    for (UIView *sub in more.subviews) {
-        if ([sub isKindOfClass:UIControl.class]) {
-            [(UIControl *)sub sendActionsForControlEvents:UIControlEventTouchUpInside];
-            return;
-        }
-    }
+    [more accessibilityActivate];
 }
 
 static NSString *visibleText(UILabel *label) {

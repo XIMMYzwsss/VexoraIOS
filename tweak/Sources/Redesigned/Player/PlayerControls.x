@@ -197,6 +197,11 @@ static void playGlyph(UIView *host) {
         repeat.hidden = NO;
         repeat.userInteractionEnabled = YES;
         repeat.accessibilityElementsHidden = NO;
+        for (UIView *holder = repeat.superview; holder && holder != scope; holder = holder.superview) {
+            holder.alpha = 1;
+            holder.hidden = NO;
+            holder.userInteractionEnabled = YES;
+        }
     }
     UIView *player = host;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;

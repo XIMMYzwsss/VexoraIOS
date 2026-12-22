@@ -80,7 +80,8 @@ void SGRPlayerLyricsChanged(void) {
     if (!glyph) return;
     BOOL enabled = SGRPlayerLyricsAvailable() || SGRPlayerLyricsOpen(), open = SGRPlayerLyricsOpen();
     BOOL wasOpen = [glyph.glyph.symbol isEqualToString:kLyricsSymbolOpen];
-    if (glyph.enabled == enabled && wasOpen == open) return;
+    CGFloat wantAlpha = enabled ? 1 : 0.35;
+    if (glyph.enabled == enabled && wasOpen == open && !glyph.hidden && fabs(glyph.alpha - wantAlpha) < 0.01) return;
     // Lyrics turn up once the player has fetched them, well after the footer laid out: a fade, not a pop.
     // While the player opens or closes the glyph and the lyrics come and go together, so nothing animates.
     BOOL animated = glyph.window && !SGRPlayerIsTransitioning();
@@ -193,7 +194,7 @@ static UIView *unitView(UIView *view, NSString *name) {
 // Apple Music, measured on the reference shot: the bar sits about 34pt under the artist, and the
 // transport's middle about 86pt under the bar. The title keeps its own Music shift.
 void SGRPlayerPlaceStack(UIView *player) {
-    if (!player || SGRPlayerLyricsOpen() || player.bounds.size.height < 600) return;
+    if (!player || SGRPlayerLyricsOpen() || player.bounds.size.height < 600 || SGRPlayerIsTransitioning()) return;
     static char kArtistKey, kSliderKey, kPlayKey;
     UIView *artist = SGRFindByIdentifier(player, @"now-playing-subtitle-label", &kArtistKey);
     UIView *slider = SGRFindByIdentifier(player, @"SPTNowPlayingSliderV2", &kSliderKey);
@@ -241,6 +242,7 @@ static void lowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
     if (![stack isKindOfClass:UIStackView.class] || !player || !window) return;
+    if (row.bounds.size.width < 200 || player.bounds.size.height < 600 || SGRPlayerIsTransitioning()) return;
     // Where the stack put the row, the row's own transform left out, and where it belongs.
     CGFloat middle = [stack convertPoint:row.center toView:player].y;
     CGFloat height = player.bounds.size.height;
@@ -320,6 +322,7 @@ static void lowerRow(UIView *row) {
     lyrics.center = CGPointMake(round(width * (rtl ? kTrailing : kLeading)), middleY);
     lyrics.hidden = NO;
     lyrics.userInteractionEnabled = YES;
+    lyrics.alpha = (SGRPlayerLyricsAvailable() || SGRPlayerLyricsOpen()) ? 1 : 0.35;
     [host bringSubviewToFront:lyrics];
     SGRPlayerLyricsChanged();
 

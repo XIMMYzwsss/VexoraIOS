@@ -66,6 +66,24 @@ static void hideInspect(UIView *view) {
     });
 }
 
+static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
+    if (!cover) return NO;
+    UIView *player = cover;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    if (player.bounds.size.height < 600) return NO;
+    CGPoint inPlayer = [cover convertPoint:point toView:player];
+    __block BOOL overControl = NO;
+    SGForEachView(player, ^(UIView *view) {
+        if (overControl || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
+        if (view == cover || [view isDescendantOfView:cover]) return;
+        BOOL control = [view isKindOfClass:UIControl.class] || [NSStringFromClass(view.class) containsString:@"SGRGlyphButton"];
+        if (!control || view.bounds.size.width < 20 || view.bounds.size.height < 20) return;
+        CGRect frame = [view convertRect:view.bounds toView:player];
+        if (CGRectContainsPoint(CGRectInset(frame, -8, -8), inPlayer)) overControl = YES;
+    });
+    return overControl;
+}
+
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
 - (void)handleTap {
 }
@@ -87,22 +105,7 @@ static void hideInspect(UIView *view) {
     blockCoverTap((UIView *)self);
 }
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *tilt = (UIView *)self;
-    UIView *player = tilt;
-    while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    if (player.bounds.size.height >= 600) {
-        CGPoint inPlayer = [tilt convertPoint:point toView:player];
-        __block BOOL overControl = NO;
-        SGForEachView(player, ^(UIView *view) {
-            if (overControl || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
-            if (view == tilt || [view isDescendantOfView:tilt]) return;
-            BOOL control = [view isKindOfClass:UIControl.class] || [NSStringFromClass(view.class) containsString:@"SGRGlyphButton"];
-            if (!control || view.bounds.size.width < 20 || view.bounds.size.height < 20) return;
-            CGRect frame = [view convertRect:view.bounds toView:player];
-            if (CGRectContainsPoint(CGRectInset(frame, -8, -8), inPlayer)) overControl = YES;
-        });
-        if (overControl) return nil;
-    }
+    if (SGRCoverHitPassesThrough((UIView *)self, point)) return nil;
     return %orig;
 }
 %end
@@ -111,6 +114,10 @@ static void hideInspect(UIView *view) {
 - (void)layoutSubviews {
     %orig;
     SGGestureAttach((UIView *)self);
+}
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (SGRCoverHitPassesThrough((UIView *)self, point)) return nil;
+    return %orig;
 }
 %end
 
