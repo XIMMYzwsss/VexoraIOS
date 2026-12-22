@@ -36,16 +36,16 @@ static const CGFloat kGlyphMaxWidth = 30;
 // 874), so the row's middle sat 83pt up, well clear of the home indicator, and the controls crowded it.
 // The Music app keeps that row just over the home indicator: its middle this far above the safe area's
 // bottom, and never less than kRowMinBottom above the screen's on a phone without a home indicator.
-static const CGFloat kRowAboveSafeArea = 20, kRowMinBottom = 34;
+static const CGFloat kRowAboveSafeArea = 36, kRowMinBottom = 48;
 // The controls follow a share of the row's move when nothing stands between them, so the gaps above
 // and below them even out instead of all the room opening under them.
 static const CGFloat kControlsShare = 0.3;
 // The volume row's sides, the player's own margin.
-static const CGFloat kVolumeMargin = 24;
+static const CGFloat kVolumeMargin = 28;
 // And the controls go up this much over it, so the gaps above and below the volume row match.
-static const CGFloat kVolumeLift = 10;
+static const CGFloat kVolumeLift = 16;
 
-static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kReachKey;
+static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kReachKey, kDeviceNameKey;
 static __weak SGRGlyphButton *sg_lyricsGlyph;
 
 // The view the footer's stack view arranges around `view`.
@@ -139,7 +139,7 @@ static void coverConnect(UIView *arranged, UIView *glyph) {
     }
     if (arranged.class != hooked) return;
     CGRect drawn = [glyph convertRect:glyph.bounds toView:arranged];
-    CGRect square = CGRectMake(CGRectGetMidX(drawn) - 22, CGRectGetMidY(drawn) - 22, 44, 44);
+    CGRect square = CGRectMake(CGRectGetMidX(drawn) - 50, CGRectGetMidY(drawn) - 22, 100, 58);
     objc_setAssociatedObject(arranged, &kConnectHitKey, [NSValue valueWithCGRect:square], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -274,10 +274,26 @@ static void lowerRow(UIView *row) {
         __weak UIView *weakHost = host;
         dispatch_async(dispatch_get_main_queue(), ^{ [weakHost setNeedsLayout]; });
     }
-    // The name is a MarqueeLabel on the phone's speaker and a plain Encore label on AirPods; Connect holds
-    // nothing else that draws text.
+    // Spotify's own name is a MarqueeLabel on the phone's speaker and a plain Encore label on AirPods.
+    // The footer clips that text, so it stays hidden and the Music app name is drawn on the player.
+    __block NSString *deviceName = nil;
     SGForEachView(connect, ^(UIView *view) {
-        if ([view isKindOfClass:UILabel.class] || [NSStringFromClass(view.class) containsString:@"MarqueeLabel"]) SGRPlayerVanish(view);
+        BOOL text = [view isKindOfClass:UILabel.class] || [NSStringFromClass(view.class) containsString:@"MarqueeLabel"];
+        if (!text) return;
+        if (!deviceName.length) {
+            if ([view isKindOfClass:UILabel.class]) {
+                UILabel *label = (UILabel *)view;
+                deviceName = label.text.length ? label.text : label.attributedText.string;
+            } else {
+                for (UIView *child in view.subviews) {
+                    if (![child isKindOfClass:UILabel.class]) continue;
+                    UILabel *label = (UILabel *)child;
+                    deviceName = label.text.length ? label.text : label.attributedText.string;
+                    if (deviceName.length) break;
+                }
+            }
+        }
+        SGRPlayerVanish(view);
     });
     CGFloat connectFrom = glyph ? moveTo(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * kMiddle)) : -1;
 
@@ -286,6 +302,26 @@ static void lowerRow(UIView *row) {
 
     lowerRow(host);
     coverConnect(arrangedAround(connect, host), glyph);
+
+    UIView *player = host.superview.superview;
+    UILabel *name = objc_getAssociatedObject(host, &kDeviceNameKey);
+    if (!name) {
+        name = [UILabel new];
+        name.userInteractionEnabled = NO;
+        name.textAlignment = NSTextAlignmentCenter;
+        name.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+        name.textColor = [UIColor colorWithWhite:1 alpha:0.72];
+        objc_setAssociatedObject(host, &kDeviceNameKey, name, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (player && name.superview != player) [player addSubview:name];
+    name.text = deviceName;
+    name.hidden = deviceName.length == 0 || !glyph;
+    if (glyph && player) {
+        CGRect drawn = [glyph convertRect:glyph.bounds toView:player];
+        name.bounds = CGRectMake(0, 0, MIN(220, player.bounds.size.width - 48), 16);
+        name.center = CGPointMake(CGRectGetMidX(drawn), CGRectGetMaxY(drawn) + 16);
+        name.alpha = host.alpha;
+    }
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

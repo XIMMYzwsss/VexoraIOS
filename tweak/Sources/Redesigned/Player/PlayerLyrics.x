@@ -55,7 +55,7 @@ static const CGFloat kLivingHeight = 200;
 // The lines on their own: the controls under them fade after this long without a touch.
 static const NSTimeInterval kRest = 4;
 
-static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey;
+static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey, kTitleMoreKey;
 static BOOL sg_open;
 static BOOL sg_moving;                      // the transition is in flight, so no layout pass may re-place it
 static __weak UIView *sg_host;              // SPTNowPlayingView
@@ -615,6 +615,7 @@ static void replace(void) {
     if (!host || host.bounds.size.height < kLivingHeight) return;
     sg_player = (UIViewController *)self;
     SGHideLiquidGlassIn(host);
+    SGRPlayerPlaceGrabber(host);
     if (sg_host != host) {
         sg_host = host;
         [host addGestureRecognizer:[SGRPlayerTouchWatcher new]];
@@ -652,8 +653,12 @@ static BOOL addLikeControl(UIView *view) {
     return NO;
 }
 
-// The Music app keeps the title and artist on the left. Spotify's add button beside them goes, and
-// the type is set to the screenshots: a bold title and a quieter artist.
+static void titleMoreTapped(void) {
+    SGRPlayerTapMore();
+}
+
+// The Music app keeps the title and artist on the left and ⋯ on the right. Spotify's add button beside
+// them goes, and the type is set to the screenshots: a bold title and a quieter artist.
 static void musicTitleRow(UIView *host) {
     if (!host) return;
     UIView *titleRoot = SGRFindByIdentifier(host, @"now-playing-title-label", &kTitleKey);
@@ -662,12 +667,12 @@ static void musicTitleRow(UIView *host) {
     UILabel *artist = labelInside(artistRoot);
     if (title) {
         title.textColor = UIColor.whiteColor;
-        UIFont *font = [UIFont systemFontOfSize:MAX(title.font.pointSize, 20) weight:UIFontWeightBold];
+        UIFont *font = [UIFont systemFontOfSize:MAX(title.font.pointSize, 22) weight:UIFontWeightBold];
         if (![title.font.fontName isEqualToString:font.fontName] || fabs(title.font.pointSize - font.pointSize) > 0.5) title.font = font;
     }
     if (artist) {
         artist.textColor = [UIColor colorWithWhite:1 alpha:0.62];
-        UIFont *font = [UIFont systemFontOfSize:MAX(artist.font.pointSize, 16) weight:UIFontWeightRegular];
+        UIFont *font = [UIFont systemFontOfSize:MAX(artist.font.pointSize, 17) weight:UIFontWeightRegular];
         if (![artist.font.fontName isEqualToString:font.fontName] || fabs(artist.font.pointSize - font.pointSize) > 0.5) artist.font = font;
     }
     UIView *row = sg_titleElement.superview;
@@ -686,6 +691,32 @@ static void musicTitleRow(UIView *host) {
         view.alpha = 0;
         view.userInteractionEnabled = NO;
         view.accessibilityElementsHidden = YES;
+    }
+
+    SGRGlyphButton *more = objc_getAssociatedObject(host, &kTitleMoreKey);
+    if (!more) {
+        more = [SGRGlyphButton buttonWithSymbol:@"ellipsis" pointSize:18 title:@"More"];
+        more.glyph.tintColor = UIColor.whiteColor;
+        more.onTap = ^{ titleMoreTapped(); };
+        objc_setAssociatedObject(host, &kTitleMoreKey, more, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (more.superview != host) [host addSubview:more];
+    more.bounds = CGRectMake(0, 0, 36, 36);
+    CGFloat midY = sg_titleElement ? CGRectGetMidY([sg_titleElement convertRect:sg_titleElement.bounds toView:host]) : CGRectGetMidY(host.bounds);
+    more.center = CGPointMake(host.bounds.size.width - 28, midY);
+    more.hidden = NO;
+    more.alpha = 1;
+
+    // With the add button gone, the title can run up to the ⋯ the way the Music app's does.
+    if (sg_titleElement) {
+        CGRect frame = sg_titleElement.frame;
+        CGFloat right = [host convertPoint:CGPointMake(CGRectGetMinX(more.frame) - 8, 0) toView:sg_titleElement.superview].x;
+        CGFloat width = MAX(frame.size.width, right - CGRectGetMinX(frame));
+        if (width > frame.size.width + 1) {
+            frame.size.width = width;
+            sg_titleElement.frame = frame;
+        }
+        if (title) title.preferredMaxLayoutWidth = MAX(40, width - 4);
     }
 }
 

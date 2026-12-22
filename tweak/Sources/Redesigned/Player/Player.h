@@ -31,6 +31,8 @@ void SGRPlayerApplyBackgroundToField(SGRArtworkField *field, SGRPlayerBackground
 #pragma mark - the ⋯ menu (PlayerMenu.x)
 
 void SGRPlayerMenuWatchMoreButton(UIView *button);
+void SGRPlayerTapMore(void);
+void SGRPlayerPlaceGrabber(UIView *player);
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);
