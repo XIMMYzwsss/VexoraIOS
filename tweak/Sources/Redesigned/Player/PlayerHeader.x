@@ -11,6 +11,7 @@
 
 static char kCloseKey, kMoreKey, kGrabberKey, kContextIdKey;
 static __weak UIView *sg_moreButton;
+static __weak UIView *sg_morePlayer;
 static CGFloat sg_musicShift;
 
 static void watchMore(UIViewController *unit) {
@@ -30,8 +31,12 @@ static void watchMore(UIViewController *unit) {
     SGRPlayerMenuWatchMoreButton(more);
 }
 
+static UIView *findMore(UIView *root);
+
 void SGRPlayerTapMore(void) {
     UIView *more = sg_moreButton;
+    if (!more && sg_morePlayer) more = findMore(sg_morePlayer);
+    if (more) sg_moreButton = more;
     if (!more) return;
     if ([more isKindOfClass:UIControl.class]) {
         [(UIControl *)more sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -129,6 +134,7 @@ static UIView *findMore(UIView *root) {
 
 void SGRPlayerStripTopChrome(UIView *player) {
     if (!player) return;
+    sg_morePlayer = player;
     UIView *more = findMore(player);
     if (more) {
         sg_moreButton = more;

@@ -201,6 +201,8 @@ void SGRPlayerPlaceStack(UIView *player) {
     UIView *duration = unitView(slider, @"DurationElementUnit");
     UIView *controls = unitView(play, @"PlaybackControlsElementsUnit");
     if (!artist || !slider || !duration) return;
+    if (artist.bounds.size.height < 8 || slider.bounds.size.width < 40 || slider.bounds.size.height < 4) return;
+    if (CGRectGetMinY([slider convertRect:slider.bounds toView:player]) < 80) return;
 
     CGFloat artistBottom = CGRectGetMaxY([artist convertRect:artist.bounds toView:player]);
     CGFloat sliderTop = CGRectGetMinY([slider convertRect:slider.bounds toView:player]);
@@ -218,6 +220,19 @@ void SGRPlayerPlaceStack(UIView *player) {
     if (fabs(controlsMove) >= 1) {
         CGAffineTransform transform = controls.transform;
         transform.ty += controlsMove;
+        controls.transform = transform;
+    }
+
+    // Keep the transport above the footer. A first layout with empty frames used to drop it onto the queue and lyrics.
+    static char kQueuePlaceKey;
+    UIView *queue = SGRFindByIdentifier(player, @"QueueButtonNowPlaying", &kQueuePlaceKey);
+    if (!queue || queue.bounds.size.height < 8) return;
+    CGFloat playBottom = CGRectGetMaxY([play convertRect:play.bounds toView:player]);
+    CGFloat footerTop = CGRectGetMinY([queue convertRect:queue.bounds toView:player]);
+    CGFloat overlap = round(playBottom + 18 - footerTop);
+    if (overlap > 0) {
+        CGAffineTransform transform = controls.transform;
+        transform.ty -= overlap;
         controls.transform = transform;
     }
 }
@@ -303,6 +318,9 @@ static void lowerRow(UIView *row) {
     SGRGlyphButton *lyrics = lyricsGlyphIn(host);
     lyrics.bounds = CGRectMake(0, 0, 44, 44);
     lyrics.center = CGPointMake(round(width * (rtl ? kTrailing : kLeading)), middleY);
+    lyrics.hidden = NO;
+    lyrics.userInteractionEnabled = YES;
+    [host bringSubviewToFront:lyrics];
     SGRPlayerLyricsChanged();
 
     UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
@@ -342,6 +360,18 @@ static void lowerRow(UIView *row) {
     CGFloat connectFrom = glyph ? moveTo(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * kMiddle)) : -1;
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
+    if (queue) {
+        queue.alpha = 1;
+        queue.hidden = NO;
+        queue.userInteractionEnabled = YES;
+        queue.accessibilityElementsHidden = NO;
+        UIView *queueHolder = arrangedAround(queue, host);
+        if (queueHolder) {
+            queueHolder.alpha = 1;
+            queueHolder.hidden = NO;
+            queueHolder.userInteractionEnabled = YES;
+        }
+    }
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 
     lowerRow(host);

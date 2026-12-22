@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/Gestures/Gestures.h"
+#import "Player.h"
 
 // The cover tap used to open Spotify's 3D inspect. Disabling that tap let the collection view
 // treat the same touch as a selection, and tearing the inspect view out during layout aborted.
@@ -84,6 +85,25 @@ static void hideInspect(UIView *view) {
 - (void)layoutSubviews {
     %orig;
     blockCoverTap((UIView *)self);
+}
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *tilt = (UIView *)self;
+    UIView *player = tilt;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    if (player.bounds.size.height >= 600) {
+        CGPoint inPlayer = [tilt convertPoint:point toView:player];
+        __block BOOL overControl = NO;
+        SGForEachView(player, ^(UIView *view) {
+            if (overControl || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
+            if (view == tilt || [view isDescendantOfView:tilt]) return;
+            BOOL control = [view isKindOfClass:UIControl.class] || [NSStringFromClass(view.class) containsString:@"SGRGlyphButton"];
+            if (!control || view.bounds.size.width < 20 || view.bounds.size.height < 20) return;
+            CGRect frame = [view convertRect:view.bounds toView:player];
+            if (CGRectContainsPoint(CGRectInset(frame, -8, -8), inPlayer)) overControl = YES;
+        });
+        if (overControl) return nil;
+    }
+    return %orig;
 }
 %end
 

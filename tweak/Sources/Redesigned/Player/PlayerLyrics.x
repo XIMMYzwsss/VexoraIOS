@@ -712,6 +712,8 @@ static void musicTitleRow(UIView *host) {
     more.center = CGPointMake(host.bounds.size.width - 28, midY);
     more.hidden = NO;
     more.alpha = 1;
+    more.userInteractionEnabled = YES;
+    [host bringSubviewToFront:more];
 
     // With the add button gone, the title can run up to the ⋯ the way the Music app's does.
     if (sg_titleElement) {

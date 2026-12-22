@@ -186,40 +186,20 @@ static void playGlyph(UIView *host) {
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     playGlyph(host);
-    // The Music app's transport is previous, play and next. Shuffle and repeat stay in the ⋯ menu.
-    static char kShuffleKey, kRepeatKey;
+    // Shuffle stays off the transport row. Repeat stays, so the loop control is still there.
+    static char kShuffleKey, kRepeatKey, kAddKey;
     UIView *scope = host.superview ?: host;
-    static char kAddKey;
     SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.ShuffleButton", &kShuffleKey));
-    SGRPlayerVanish(SGRFindByIdentifier(scope, @"Nowplaying-RepeatButton", &kRepeatKey));
     SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.AddToButton", &kAddKey));
-    // Whatever else Spotify puts on this row, the Music app keeps previous, play and next.
-    UIView *play = SGRFindByIdentifier(host, @"SPTNowPlayingPlayButton", &kPlayKey);
-    UIView *previous = SGRFindByIdentifier(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey);
-    UIView *next = SGRFindByIdentifier(host, @"SPTNowPlayingNextTrackButton", &kNextKey);
+    UIView *repeat = SGRFindByIdentifier(scope, @"Nowplaying-RepeatButton", &kRepeatKey);
+    if (repeat) {
+        repeat.alpha = 1;
+        repeat.hidden = NO;
+        repeat.userInteractionEnabled = YES;
+        repeat.accessibilityElementsHidden = NO;
+    }
     UIView *player = host;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    CGFloat rowY = play ? CGRectGetMidY([play convertRect:play.bounds toView:player]) : -1;
-    SGForEachView(scope, ^(UIView *view) {
-        NSString *ident = view.accessibilityIdentifier ?: @"";
-        if ([ident isEqualToString:@"SPTNowPlayingPreviousTrackButton"] || [ident isEqualToString:@"SPTNowPlayingPlayButton"]
-            || [ident isEqualToString:@"SPTNowPlayingNextTrackButton"]) return;
-        if ((play && [view isDescendantOfView:play]) || (previous && [view isDescendantOfView:previous])
-            || (next && [view isDescendantOfView:next]) || [ident hasPrefix:@"now-playing-time"]) return;
-        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
-        NSString *cls = NSStringFromClass(view.class);
-        BOOL named = [ident.lowercaseString containsString:@"shuffle"] || [ident.lowercaseString containsString:@"repeat"]
-            || [label containsString:@"shuffle"] || [label containsString:@"repeat"]
-            || [cls containsString:@"Shuffle"] || [cls containsString:@"Repeat"];
-        BOOL onRow = NO;
-        if (rowY > 0 && view.bounds.size.width >= 20 && view.bounds.size.width <= 64
-            && view.bounds.size.height >= 20 && view.bounds.size.height <= 64) {
-            CGRect frame = [view convertRect:view.bounds toView:player];
-            onRow = fabs(CGRectGetMidY(frame) - rowY) < 30
-                && ([view isKindOfClass:UIControl.class] || ident.length || [cls containsString:@"Button"]);
-        }
-        if (named || onRow) SGRPlayerVanish(view);
-    });
     if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
 }
 %end
