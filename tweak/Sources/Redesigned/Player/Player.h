@@ -36,6 +36,8 @@ void SGRPlayerPlaceGrabber(UIView *player);
 void SGRPlayerStripTopChrome(UIView *player);
 void SGRPlayerUpdateMusicShift(UIView *player);
 CGFloat SGRPlayerMusicShift(void);
+// Title, progress and transport as one stack, with the gaps from the Apple Music player.
+void SGRPlayerPlaceStack(UIView *player);
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);

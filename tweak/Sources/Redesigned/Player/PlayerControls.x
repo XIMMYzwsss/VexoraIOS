@@ -189,8 +189,38 @@ static void playGlyph(UIView *host) {
     // The Music app's transport is previous, play and next. Shuffle and repeat stay in the ⋯ menu.
     static char kShuffleKey, kRepeatKey;
     UIView *scope = host.superview ?: host;
+    static char kAddKey;
     SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.ShuffleButton", &kShuffleKey));
     SGRPlayerVanish(SGRFindByIdentifier(scope, @"Nowplaying-RepeatButton", &kRepeatKey));
+    SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.AddToButton", &kAddKey));
+    // Whatever else Spotify puts on this row, the Music app keeps previous, play and next.
+    UIView *play = SGRFindByIdentifier(host, @"SPTNowPlayingPlayButton", &kPlayKey);
+    UIView *previous = SGRFindByIdentifier(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey);
+    UIView *next = SGRFindByIdentifier(host, @"SPTNowPlayingNextTrackButton", &kNextKey);
+    UIView *player = host;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    CGFloat rowY = play ? CGRectGetMidY([play convertRect:play.bounds toView:player]) : -1;
+    SGForEachView(scope, ^(UIView *view) {
+        NSString *ident = view.accessibilityIdentifier ?: @"";
+        if ([ident isEqualToString:@"SPTNowPlayingPreviousTrackButton"] || [ident isEqualToString:@"SPTNowPlayingPlayButton"]
+            || [ident isEqualToString:@"SPTNowPlayingNextTrackButton"]) return;
+        if ((play && [view isDescendantOfView:play]) || (previous && [view isDescendantOfView:previous])
+            || (next && [view isDescendantOfView:next]) || [ident hasPrefix:@"now-playing-time"]) return;
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        NSString *cls = NSStringFromClass(view.class);
+        BOOL named = [ident.lowercaseString containsString:@"shuffle"] || [ident.lowercaseString containsString:@"repeat"]
+            || [label containsString:@"shuffle"] || [label containsString:@"repeat"]
+            || [cls containsString:@"Shuffle"] || [cls containsString:@"Repeat"];
+        BOOL onRow = NO;
+        if (rowY > 0 && view.bounds.size.width >= 20 && view.bounds.size.width <= 64
+            && view.bounds.size.height >= 20 && view.bounds.size.height <= 64) {
+            CGRect frame = [view convertRect:view.bounds toView:player];
+            onRow = fabs(CGRectGetMidY(frame) - rowY) < 30
+                && ([view isKindOfClass:UIControl.class] || ident.length || [cls containsString:@"Button"]);
+        }
+        if (named || onRow) SGRPlayerVanish(view);
+    });
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
 }
 %end
 
@@ -381,7 +411,7 @@ static UIImage *progressTrack(UIColor *color, CGFloat height) {
     return [image resizableImageWithCapInsets:UIEdgeInsetsMake(0, side / 2, 0, side / 2)];
 }
 
-static void styleProgress(UISlider *slider, UIView *host) {
+static void styleProgress(UISlider *slider) {
     if (![slider isKindOfClass:UISlider.class]) return;
     [slider setMinimumTrackImage:progressTrack(UIColor.whiteColor, 5) forState:UIControlStateNormal];
     [slider setMaximumTrackImage:progressTrack([UIColor colorWithWhite:1 alpha:0.28], 5) forState:UIControlStateNormal];
@@ -390,15 +420,6 @@ static void styleProgress(UISlider *slider, UIView *host) {
     UIImage *thumb = [UIImage new];
     [slider setThumbImage:thumb forState:UIControlStateNormal];
     [slider setThumbImage:thumb forState:UIControlStateHighlighted];
-    // Apple Music insets the progress bar about 28pt from each side.
-    CGFloat inset = 28;
-    CGRect frame = slider.frame;
-    UIView *parent = slider.superview;
-    if (!parent) return;
-    CGFloat width = host.bounds.size.width > 1 ? host.bounds.size.width : parent.bounds.size.width;
-    CGRect wanted = CGRectMake(inset, frame.origin.y, MAX(0, width - inset * 2), frame.size.height);
-    if (parent != host) wanted = [host convertRect:wanted toView:parent];
-    if (!CGRectEqualToRect(slider.frame, wanted) && wanted.size.width > 40) slider.frame = wanted;
 }
 
 static void watchSlider(UIView *host) {
@@ -428,7 +449,10 @@ static void watchSlider(UIView *host) {
     if (!host) return;
     watchSlider(host);
     UISlider *progress = (UISlider *)SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
-    styleProgress(progress, host);
+    styleProgress(progress);
+    UIView *player = host;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     // Whether Spotify's font has digits of one width shows in the descriptor's feature settings.

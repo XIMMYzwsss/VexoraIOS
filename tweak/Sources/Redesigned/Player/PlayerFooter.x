@@ -181,6 +181,47 @@ static UIView *rowAbove(UIView *row) {
     return best;
 }
 
+static UIView *unitView(UIView *view, NSString *name) {
+    for (UIView *cursor = view; cursor; cursor = cursor.superview) {
+        UIResponder *owner = cursor.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class] && ((UIViewController *)owner).viewIfLoaded == cursor
+            && [NSStringFromClass(owner.class) containsString:name]) return cursor;
+    }
+    return nil;
+}
+
+// Apple Music, measured on the reference shot: the bar sits about 34pt under the artist, and the
+// transport's middle about 86pt under the bar. The title keeps its own Music shift.
+void SGRPlayerPlaceStack(UIView *player) {
+    if (!player || SGRPlayerLyricsOpen() || player.bounds.size.height < 600) return;
+    static char kArtistKey, kSliderKey, kPlayKey;
+    UIView *artist = SGRFindByIdentifier(player, @"now-playing-subtitle-label", &kArtistKey);
+    UIView *slider = SGRFindByIdentifier(player, @"SPTNowPlayingSliderV2", &kSliderKey);
+    UIView *play = SGRFindByIdentifier(player, @"SPTNowPlayingPlayButton", &kPlayKey);
+    UIView *duration = unitView(slider, @"DurationElementUnit");
+    UIView *controls = unitView(play, @"PlaybackControlsElementsUnit");
+    if (!artist || !slider || !duration) return;
+
+    CGFloat artistBottom = CGRectGetMaxY([artist convertRect:artist.bounds toView:player]);
+    CGFloat sliderTop = CGRectGetMinY([slider convertRect:slider.bounds toView:player]);
+    CGFloat durationMove = round((artistBottom + 34) - sliderTop);
+    if (fabs(durationMove) >= 1) {
+        CGAffineTransform transform = duration.transform;
+        transform.ty += durationMove;
+        duration.transform = transform;
+    }
+
+    if (!play || !controls) return;
+    CGFloat sliderBottom = CGRectGetMaxY([slider convertRect:slider.bounds toView:player]);
+    CGFloat playMiddle = CGRectGetMidY([play convertRect:play.bounds toView:player]);
+    CGFloat controlsMove = round((sliderBottom + 86) - playMiddle);
+    if (fabs(controlsMove) >= 1) {
+        CGAffineTransform transform = controls.transform;
+        transform.ty += controlsMove;
+        controls.transform = transform;
+    }
+}
+
 static void lowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
@@ -201,14 +242,16 @@ static void lowerRow(UIView *row) {
     // following the footer as they do without it.
     BOOL volume = SGRPlayerVolumeOn() && controls;
     CGFloat share = volume ? 0 : kControlsShare, lift = volume ? kVolumeLift : 0;
-    // Title and progress take the Music shift. The transport stays lower, where Apple Music puts it.
-    CGAffineTransform follow = CGAffineTransformMakeTranslation(0, controls ? round(move * share) - lift : 0);
+    CGFloat music = controls ? SGRPlayerMusicShift() : 0;
+    CGAffineTransform follow = CGAffineTransformMakeTranslation(0, controls ? round(move * share) - lift + music : 0);
     if (above && controls && !CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
     SGRPlayerPaintCover(stack);
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     if (volume && !SGRPlayerPlaceVolume(stack, above, row, kVolumeMargin)) {
         share = kControlsShare;
-        follow = CGAffineTransformMakeTranslation(0, round(move * share));
+        follow = CGAffineTransformMakeTranslation(0, round(move * share) + SGRPlayerMusicShift());
         if (!CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
+        if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     } else if (!volume) {
         SGRPlayerPlaceVolume(stack, nil, row, kVolumeMargin);
     }

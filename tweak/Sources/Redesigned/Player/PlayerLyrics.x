@@ -753,9 +753,10 @@ static void musicTitleRow(UIView *host) {
     %orig;
     sg_duration = (UIViewController *)self;
     UIView *duration = ((UIViewController *)self).viewIfLoaded;
-    CGAffineTransform music = CGAffineTransformMakeTranslation(0, SGRPlayerMusicShift());
-    if (duration && !SGRPlayerLyricsOpen() && !CGAffineTransformEqualToTransform(duration.transform, music)) duration.transform = music;
-    else if (duration && SGRPlayerLyricsOpen() && !CGAffineTransformIsIdentity(duration.transform)) duration.transform = CGAffineTransformIdentity;
+    if (duration && SGRPlayerLyricsOpen() && !CGAffineTransformIsIdentity(duration.transform)) duration.transform = CGAffineTransformIdentity;
+    UIView *player = duration;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     replace();
 }
 %end
