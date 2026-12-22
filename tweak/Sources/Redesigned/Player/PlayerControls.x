@@ -371,6 +371,36 @@ static void seekTo(UISlider *slider, CGFloat share) {
 }
 @end
 
+static UIImage *progressTrack(UIColor *color, CGFloat height) {
+    CGFloat side = height;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [color setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, side, side) cornerRadius:side / 2] fill];
+    }];
+    return [image resizableImageWithCapInsets:UIEdgeInsetsMake(0, side / 2, 0, side / 2)];
+}
+
+static void styleProgress(UISlider *slider, UIView *host) {
+    if (![slider isKindOfClass:UISlider.class]) return;
+    [slider setMinimumTrackImage:progressTrack(UIColor.whiteColor, 5) forState:UIControlStateNormal];
+    [slider setMaximumTrackImage:progressTrack([UIColor colorWithWhite:1 alpha:0.28], 5) forState:UIControlStateNormal];
+    slider.minimumTrackTintColor = UIColor.whiteColor;
+    slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.28];
+    UIImage *thumb = [UIImage new];
+    [slider setThumbImage:thumb forState:UIControlStateNormal];
+    [slider setThumbImage:thumb forState:UIControlStateHighlighted];
+    // Apple Music insets the progress bar about 28pt from each side.
+    CGFloat inset = 28;
+    CGRect frame = slider.frame;
+    UIView *parent = slider.superview;
+    if (!parent) return;
+    CGFloat width = host.bounds.size.width > 1 ? host.bounds.size.width : parent.bounds.size.width;
+    CGRect wanted = CGRectMake(inset, frame.origin.y, MAX(0, width - inset * 2), frame.size.height);
+    if (parent != host) wanted = [host convertRect:wanted toView:parent];
+    if (!CGRectEqualToRect(slider.frame, wanted) && wanted.size.width > 40) slider.frame = wanted;
+}
+
 static void watchSlider(UIView *host) {
     UISlider *slider = (UISlider *)SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
     if (![slider isKindOfClass:UISlider.class]) return;
@@ -397,6 +427,8 @@ static void watchSlider(UIView *host) {
     UIView *host = ((UIViewController *)self).viewIfLoaded;
     if (!host) return;
     watchSlider(host);
+    UISlider *progress = (UISlider *)SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
+    styleProgress(progress, host);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     // Whether Spotify's font has digits of one width shows in the descriptor's feature settings.

@@ -201,13 +201,13 @@ static void lowerRow(UIView *row) {
     // following the footer as they do without it.
     BOOL volume = SGRPlayerVolumeOn() && controls;
     CGFloat share = volume ? 0 : kControlsShare, lift = volume ? kVolumeLift : 0;
-    CGFloat music = controls ? SGRPlayerMusicShift() : 0;
-    CGAffineTransform follow = CGAffineTransformMakeTranslation(0, controls ? round(move * share) - lift + music : 0);
+    // Title and progress take the Music shift. The transport stays lower, where Apple Music puts it.
+    CGAffineTransform follow = CGAffineTransformMakeTranslation(0, controls ? round(move * share) - lift : 0);
     if (above && controls && !CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
     SGRPlayerPaintCover(stack);
     if (volume && !SGRPlayerPlaceVolume(stack, above, row, kVolumeMargin)) {
         share = kControlsShare;
-        follow = CGAffineTransformMakeTranslation(0, round(move * share) + SGRPlayerMusicShift());
+        follow = CGAffineTransformMakeTranslation(0, round(move * share));
         if (!CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
     } else if (!volume) {
         SGRPlayerPlaceVolume(stack, nil, row, kVolumeMargin);

@@ -3,8 +3,7 @@
 
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
 - (void)handleTap {
-    if (SGFlag(SGKeyGestures, NO)) return;
-    %orig;
+    // A tap on the cover used to open Spotify's 3D artwork inspect. The Music app does not do that.
 }
 %end
 

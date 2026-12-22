@@ -78,9 +78,10 @@ void SGRPlayerPlaceGrabber(UIView *player) {
     }
     if (grabber.superview != player) [player addSubview:grabber];
     else if (player.subviews.lastObject != grabber) [player bringSubviewToFront:grabber];
-    grabber.bounds = CGRectMake(0, 0, 36, 5);
-    // Apple Music sits the grabber just under the status bar, about 12pt into the safe area.
-    CGFloat y = MAX(player.safeAreaInsets.top - 10, 12);
+    grabber.bounds = CGRectMake(0, 0, 54, 5);
+    grabber.layer.cornerRadius = 2.5;
+    // Measured on the Apple Music shot: the grabber sits about 51pt down, just under the status bar.
+    CGFloat y = MAX(player.safeAreaInsets.top - 8, 51);
     grabber.center = CGPointMake(CGRectGetMidX(player.bounds), y);
     grabber.hidden = SGRPlayerLyricsOpen() && player.bounds.size.width > player.bounds.size.height;
     grabber.alpha = 1;

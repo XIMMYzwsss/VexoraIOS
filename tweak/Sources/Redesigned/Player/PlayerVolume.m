@@ -133,7 +133,7 @@ BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat 
         volume = [SGRVolumeRow new];
         objc_setAssociatedObject(stack, &kVolumeKey, volume, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    volume.matchTimeSlider = SGFlag(SGRKeyPlayerVolumeMatchSlider, NO);
+    volume.matchTimeSlider = NO;
     if (volume.superview != stack) [stack addSubview:volume];
     // Halfway between the play button's bottom and the footer glyphs' top, each where it is drawn (convertRect: takes
     // the moves' transforms in): the controls' unit reaches above its buttons, so its own middle sat the row 16pt high.

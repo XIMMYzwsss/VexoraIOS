@@ -258,6 +258,9 @@ static void watchHold(UIView *tilt) {
     if (!cover) return;
     [sg_tilts addObject:tilt];
     watchHold(tilt);
+    for (UIGestureRecognizer *gesture in tilt.gestureRecognizers) {
+        if ([gesture isKindOfClass:UITapGestureRecognizer.class]) gesture.enabled = NO;
+    }
     SGRPlayerMotionCoverLaidOut();
     // The cover fills the tilt view (01.txt:37); bounds and center, unlike a frame, hold under the scale.
     CGRect bounds = tilt.bounds;
