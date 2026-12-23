@@ -184,6 +184,7 @@ static UIView *rowAbove(UIView *row) {
     CGFloat top = row.center.y - row.bounds.size.height / 2, bestBottom = -CGFLOAT_MAX;
     for (UIView *sibling in row.superview.subviews) {
         if (sibling == row || sibling.hidden || sibling.alpha < 0.01 || sibling.bounds.size.height < 1) continue;
+        if ([NSStringFromClass(sibling.class) containsString:@"SGRVolumeRow"]) continue;
         CGFloat bottom = sibling.center.y + sibling.bounds.size.height / 2;
         if (bottom <= top + 1 && bottom > bestBottom) {
             best = sibling;
@@ -265,6 +266,14 @@ static void lowerRow(UIView *row) {
     // Only the controls, and only straight above: a volume row between them keeps its place and theirs.
     UIView *above = rowAbove(row);
     BOOL controls = [NSStringFromClass(unitOf(above).class) containsString:@"PlaybackControlsElementsUnit"];
+    if (!controls) {
+        for (UIView *sibling in stack.subviews) {
+            if (![NSStringFromClass(unitOf(sibling).class) containsString:@"PlaybackControlsElementsUnit"]) continue;
+            above = sibling;
+            controls = YES;
+            break;
+        }
+    }
     // With the volume row, the controls stay where Spotify put them and the row takes the room the footer leaves.
     // The volume row is placed against the controls where they would stand for it; one that does not show leaves them
     // following the footer as they do without it.

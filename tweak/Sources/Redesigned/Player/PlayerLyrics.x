@@ -130,10 +130,10 @@ static SGMarqueeLabel *sg_lyricsTitleMarquee, *sg_lyricsArtistMarquee;
 // directly, the row answers for where it is drawn.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *player = self.superview;
-    UIView *more = SGRPlayerMoreGlyph(player);
+    UIView *more = SGRPlayerSpotifyMore(player);
     if (more && !more.hidden && more.alpha > 0.05 && more.userInteractionEnabled) {
         CGPoint inMore = [more convertPoint:point fromView:self];
-        if ([more pointInside:inMore withEvent:event]) return more;
+        if ([more pointInside:inMore withEvent:event]) return [more hitTest:inMore withEvent:event] ?: more;
     }
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit != self) return hit;
@@ -265,8 +265,8 @@ static void placeTitleRow(SGRLyricsLayout l) {
     // Closed it reaches as far as Spotify meant it to; moved, only as far as the controls it moved toward.
     CGFloat room = CGFLOAT_MAX;
     if (sg_open) room = trailingEdgeIn(info) - kTitleGap - (CGRectGetMinX(untransformed(title, info)) + shift);
-    UIView *more = objc_getAssociatedObject(info, &kTitleMoreKey);
-    if (more && !more.hidden && more.alpha > 0.05) {
+    UIView *more = SGRPlayerSpotifyMore(sg_host);
+    if (sg_open && more && !more.hidden && more.alpha > 0.05) {
         CGFloat visibleLeft = CGRectGetMinX(untransformed(title, info)) + shift;
         room = MIN(room, CGRectGetMinX(SGFrameIn(more, info)) - kTitleGap - visibleLeft);
     }
@@ -800,65 +800,25 @@ static SGMarqueeLabel *lyricsMarquee(BOOL title, UIView *player) {
     return label;
 }
 
-// Spotify's title is a marquee, but on the lyrics page the row is shifted and masked, so the label
-// still thinks it has the closed-player width and never starts scrolling. These copies sit on the
-// visible title room and scroll when the name is too long.
+// Keep Spotify's own title and artist on the lyrics page. The copies hid those labels and then
+// often had no text to show, so the song name vanished.
 static void placeLyricsMarquees(SGRLyricsLayout l) {
+    (void)l;
     UIView *info = sg_info.viewIfLoaded;
-    UIView *player = sg_host;
-    if (!sg_open || !player || !info) {
-        sg_lyricsTitleMarquee.hidden = YES;
-        sg_lyricsArtistMarquee.hidden = YES;
-        return;
-    }
-    UIView *titleRoot = SGRFindByIdentifier(info, @"now-playing-title-label", &kTitleKey);
-    UIView *artistRoot = SGRFindByIdentifier(info, @"now-playing-subtitle-label", &kSubtitleKey);
+    UIView *titleRoot = info ? SGRFindByIdentifier(info, @"now-playing-title-label", &kTitleKey) : nil;
+    UIView *artistRoot = info ? SGRFindByIdentifier(info, @"now-playing-subtitle-label", &kSubtitleKey) : nil;
     UILabel *title = labelInside(titleRoot);
     UILabel *artist = labelInside(artistRoot);
-    if (titleRoot) titleRoot.alpha = 0;
-    if (artistRoot) artistRoot.alpha = 0;
-    if (title) title.alpha = 0;
-    if (artist) artist.alpha = 0;
-
-    UIView *more = SGRPlayerMoreGlyph(player);
-    CGFloat right = more ? CGRectGetMinX([more convertRect:more.bounds toView:player]) - 8 : player.bounds.size.width - 28;
-    UIView *hide = nil;
-    for (UIView *view in player.subviews) {
-        if (view.hidden || view.alpha < 0.05) continue;
-        NSString *name = NSStringFromClass(view.class);
-        if ([name containsString:@"HideButton"]) { hide = view; break; }
+    if (sg_titleElement) {
+        sg_titleElement.hidden = NO;
+        sg_titleElement.alpha = 1;
     }
-    if (!hide && info) {
-        hide = SGRFindByIdentifier(info, @"HideButtonNowPlaying", &kHideKey);
-    }
-    if (hide && hide.alpha > 0.05 && !hide.hidden) {
-        CGFloat hideLeft = CGRectGetMinX([hide convertRect:hide.bounds toView:player]);
-        if (hideLeft > 40) right = MIN(right, hideLeft - 8);
-    }
-
-    void (^place)(SGMarqueeLabel *, UIView *, UILabel *, UIFont *, UIColor *) = ^(SGMarqueeLabel *marquee, UIView *root, UILabel *label, UIFont *font, UIColor *color) {
-        if (!marquee || !root) {
-            marquee.hidden = YES;
-            return;
-        }
-        CGRect drawn = [root convertRect:root.bounds toView:player];
-        CGFloat width = MAX(40, right - CGRectGetMinX(drawn));
-        if (!marquee.font || fabs(marquee.font.pointSize - font.pointSize) > 0.5) marquee.font = font;
-        marquee.textColor = color;
-        NSString *text = labelText(label) ?: @"";
-        if (![marquee.text isEqualToString:text]) marquee.text = text;
-        CGRect frame = CGRectMake(CGRectGetMinX(drawn), CGRectGetMinY(drawn), width, MAX(CGRectGetHeight(drawn), font.lineHeight));
-        if (!CGRectEqualToRect(marquee.frame, frame)) marquee.frame = frame;
-        marquee.hidden = marquee.text.length == 0;
-        marquee.alpha = 1;
-        [player bringSubviewToFront:marquee];
-    };
-
-    UIFont *titleFont = [UIFont systemFontOfSize:MAX(title ? title.font.pointSize : 22, 22) weight:UIFontWeightBold];
-    UIFont *artistFont = [UIFont systemFontOfSize:MAX(artist ? artist.font.pointSize : 17, 17) weight:UIFontWeightRegular];
-    place(lyricsMarquee(YES, player), titleRoot ?: title, title, titleFont, UIColor.whiteColor);
-    place(lyricsMarquee(NO, player), artistRoot ?: artist, artist, artistFont, [UIColor colorWithWhite:1 alpha:0.62]);
-    if (more) [player bringSubviewToFront:more];
+    if (titleRoot) { titleRoot.hidden = NO; titleRoot.alpha = 1; }
+    if (artistRoot) { artistRoot.hidden = NO; artistRoot.alpha = 1; }
+    if (title) title.alpha = 1;
+    if (artist) artist.alpha = 1;
+    sg_lyricsTitleMarquee.hidden = YES;
+    sg_lyricsArtistMarquee.hidden = YES;
 }
 
 static BOOL hideSongControl(UIView *view) {
@@ -913,17 +873,12 @@ static void musicTitleRow(UIView *host) {
     for (UIView *shown in @[titleRoot ?: NSNull.null, artistRoot ?: NSNull.null, sg_titleElement ?: NSNull.null]) {
         if (![shown isKindOfClass:UIView.class]) continue;
         shown.hidden = NO;
-        shown.alpha = sg_open && shown != sg_titleElement ? 0 : 1;
+        shown.alpha = 1;
     }
-    if (sg_open) {
-        if (title) title.alpha = 0;
-        if (artist) artist.alpha = 0;
-    } else {
-        if (title) title.alpha = 1;
-        if (artist) artist.alpha = 1;
-        sg_lyricsTitleMarquee.hidden = YES;
-        sg_lyricsArtistMarquee.hidden = YES;
-    }
+    if (title) title.alpha = 1;
+    if (artist) artist.alpha = 1;
+    sg_lyricsTitleMarquee.hidden = YES;
+    sg_lyricsArtistMarquee.hidden = YES;
     // Restoring every child made Spotify's hidden badges and icons show as a row under the artist.
     if (sg_titleElement) {
         SGForEachView(sg_titleElement, ^(UIView *view) {
@@ -978,17 +933,13 @@ static void musicTitleRow(UIView *host) {
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
     if (player.bounds.size.height < 600) player = host;
     if (more.superview != player) [player addSubview:more];
-    more.bounds = CGRectMake(0, 0, 44, 44);
-    CGFloat midY = sg_titleElement ? CGRectGetMidY([sg_titleElement convertRect:sg_titleElement.bounds toView:player]) : CGRectGetMidY(player.bounds);
-    more.center = CGPointMake(player.bounds.size.width - 28, midY);
-    more.hidden = NO;
-    more.alpha = 1;
-    more.userInteractionEnabled = YES;
-    [player bringSubviewToFront:more];
+    more.hidden = YES;
+    more.alpha = 0;
+    more.userInteractionEnabled = NO;
 
     UIView *hide = hideSongButtonIn(host);
-    CGPoint moreInHost = [player convertPoint:more.center toView:host];
-    CGFloat titleRight = moreInHost.x - more.bounds.size.width / 2 - 8;
+    CGFloat titleRight = player.bounds.size.width - 16;
+    CGFloat midY = sg_titleElement ? CGRectGetMidY([sg_titleElement convertRect:sg_titleElement.bounds toView:player]) : CGRectGetMidY(player.bounds);
     if (hide && hide.bounds.size.width > 8 && hide.bounds.size.height > 8) {
         hide.hidden = NO;
         hide.alpha = 1;
@@ -1000,14 +951,14 @@ static void musicTitleRow(UIView *host) {
         holder.alpha = 1;
         holder.userInteractionEnabled = YES;
         CGFloat hideX = titleRight - hide.bounds.size.width / 2;
+        CGPoint hideInHost = [player convertPoint:CGPointMake(hideX, midY) toView:host];
         CGPoint inHolder = [hide convertPoint:CGPointMake(CGRectGetMidX(hide.bounds), CGRectGetMidY(hide.bounds)) toView:holder];
         CGPoint untransformed = CGPointMake(holder.center.x + inHolder.x - CGRectGetMidX(holder.bounds),
                                             holder.center.y + inHolder.y - CGRectGetMidY(holder.bounds));
         CGPoint hideNow = holder.superview ? [holder.superview convertPoint:untransformed toView:host] : untransformed;
-        CGAffineTransform move = CGAffineTransformMakeTranslation(round(hideX - hideNow.x), round(moreInHost.y - hideNow.y));
+        CGAffineTransform move = CGAffineTransformMakeTranslation(round(hideInHost.x - hideNow.x), round(hideInHost.y - hideNow.y));
         if (!CGAffineTransformEqualToTransform(holder.transform, move)) holder.transform = move;
         [host bringSubviewToFront:holder];
-        [player bringSubviewToFront:more];
         titleRight = hideX - hide.bounds.size.width / 2 - 8;
     }
 

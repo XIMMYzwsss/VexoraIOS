@@ -18,9 +18,28 @@ static BOOL sg_openingMore;
 static UIView *findMore(UIView *root);
 
 static void hideSpotifyMore(UIView *more) {
-    if (!more || sg_openingMore) return;
-    more.alpha = 0;
-    more.userInteractionEnabled = NO;
+    (void)more;
+}
+
+static void showSpotifyMore(UIView *more) {
+    if (!more) return;
+    for (UIView *walk = more; walk; walk = walk.superview) {
+        walk.hidden = NO;
+        walk.userInteractionEnabled = YES;
+        if (walk.alpha < 0.05) walk.alpha = 1;
+        UIResponder *owner = walk.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class]
+            && [NSStringFromClass(owner.class) containsString:@"HeaderElementsUnit"]) break;
+    }
+    more.hidden = NO;
+    more.alpha = 1;
+    more.userInteractionEnabled = YES;
+    more.accessibilityElementsHidden = NO;
+}
+
+UIView *SGRPlayerSpotifyMore(UIView *player) {
+    if (sg_moreButton && sg_moreButton.window) return sg_moreButton;
+    return findMore(player);
 }
 
 static void watchMore(UIViewController *unit) {
@@ -99,7 +118,7 @@ void SGRPlayerTapMore(void) {
     fireSpotifyMore(more);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         sg_openingMore = NO;
-        hideSpotifyMore(more);
+        showSpotifyMore(more);
     });
 }
 
@@ -210,7 +229,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
         sg_moreButton = more;
         SGPlayerMenuWatchMoreButton(more);
         SGRPlayerMenuWatchMoreButton(more);
-        hideSpotifyMore(more);
+        showSpotifyMore(more);
     }
     UIView *minimize = SGRFindByIdentifier(player, @"now-playing-minimize-button", &kCloseKey);
     if (minimize) {
@@ -234,10 +253,12 @@ void SGRPlayerStripTopChrome(UIView *player) {
             }
         }
         if (inTitle) return;
-        if ([ident hasPrefix:@"now-playing-context"] || [ident isEqualToString:@"Context menu"]
-            || [ident containsString:@"ContextMenuButtonNowPlaying"]
-            || [ident isEqualToString:@"now-playing-minimize-button"]) {
-            if (!sg_openingMore) view.alpha = 0;
+        if ([ident isEqualToString:@"now-playing-minimize-button"]) {
+            view.alpha = 0;
+            return;
+        }
+        if (sg_moreButton && (view == sg_moreButton || [view isDescendantOfView:sg_moreButton] || [sg_moreButton isDescendantOfView:view])) {
+            showSpotifyMore(sg_moreButton);
             return;
         }
         CGRect frame = [view convertRect:view.bounds toView:player];
@@ -247,7 +268,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
             && fabs(CGRectGetMidX(frame) - CGRectGetMidX(player.bounds)) < 36;
         BOOL ours = [view isKindOfClass:NSClassFromString(@"SGRGlyphButton")];
         BOOL topButton = !ours && [view isKindOfClass:UIControl.class] && frame.size.width <= 52 && frame.size.height <= 52
-            && (CGRectGetMinX(frame) < 64 || CGRectGetMaxX(frame) > player.bounds.size.width - 64);
+            && CGRectGetMinX(frame) < 64;
         if (text || pill || topButton) {
             if (text && [view isKindOfClass:UILabel.class]) {
                 NSString *value = visibleText((UILabel *)view);
@@ -266,7 +287,10 @@ void SGRPlayerStripTopChrome(UIView *player) {
         if (![NSStringFromClass(owner.class) containsString:@"HeaderElementsUnit"]) return;
         for (UIView *child in view.subviews) {
             if (child == objc_getAssociatedObject(player, &kGrabberKey)) continue;
-            if (sg_openingMore && (child == sg_moreButton || [sg_moreButton isDescendantOfView:child])) continue;
+            if (sg_moreButton && (child == sg_moreButton || [sg_moreButton isDescendantOfView:child])) {
+                showSpotifyMore(sg_moreButton);
+                continue;
+            }
             child.alpha = 0;
             child.userInteractionEnabled = NO;
         }
@@ -288,8 +312,10 @@ static void musicHeader(UIViewController *unit) {
     }
 
     UIView *moreBtn = findMore(host);
-    // The Music app keeps ⋯ beside the title, so the header copy stays hittable only as a fallback.
-    if (moreBtn) hideSpotifyMore(moreBtn);
+    if (moreBtn) {
+        sg_moreButton = moreBtn;
+        showSpotifyMore(moreBtn);
+    }
 
     UIView *named = SGRFindByIdentifier(host, @"now-playing-context*", &kContextIdKey);
     if (named) {

@@ -35,6 +35,7 @@ void SGRPlayerMenuNoteMoreTap(UIView *button);
 void SGRPlayerTapMore(void);
 BOOL SGRPlayerMoreIsOpening(void);
 UIView *SGRPlayerMoreGlyph(UIView *player);
+UIView *SGRPlayerSpotifyMore(UIView *player);
 void SGRPlayerFadeDeviceName(BOOL faded);
 UIView *SGRPlayerDeviceNameLabel(void);
 void SGRPlayerPlaceGrabber(UIView *player);

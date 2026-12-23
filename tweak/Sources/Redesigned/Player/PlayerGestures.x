@@ -103,6 +103,13 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     UIView *player = self.player;
     if (!player.window || self.hidden || self.alpha < 0.01) return nil;
     CGPoint inPlayer = [self convertPoint:point toView:player];
+    UIView *spotifyMore = SGRPlayerSpotifyMore(player);
+    if (spotifyMore && !spotifyMore.hidden && spotifyMore.alpha > 0.05 && spotifyMore.userInteractionEnabled) {
+        CGPoint local = [spotifyMore convertPoint:inPlayer fromView:player];
+        if ([spotifyMore pointInside:local withEvent:event]) {
+            return [spotifyMore hitTest:local withEvent:event] ?: spotifyMore;
+        }
+    }
     __block UIView *moreHit = nil;
     __block UIView *hideHit = nil;
     SGForEachView(player, ^(UIView *view) {
@@ -125,6 +132,7 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
         @"PlaybackControlsElementsUnit",
         @"DurationElementUnit",
         @"InformationElementsUnit",
+        @"HeaderElementsUnit",
     ];
     for (NSString *name in units) {
         __block UIView *unit = nil;
