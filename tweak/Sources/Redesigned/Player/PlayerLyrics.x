@@ -783,23 +783,6 @@ static UILabel *labelInside(UIView *root) {
     return found;
 }
 
-static NSString *labelText(UILabel *label) {
-    NSString *text = label.text.length ? label.text : label.attributedText.string;
-    return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-}
-
-static SGMarqueeLabel *lyricsMarquee(BOOL title, UIView *player) {
-    SGMarqueeLabel *label = title ? sg_lyricsTitleMarquee : sg_lyricsArtistMarquee;
-    if (!label) {
-        label = [SGMarqueeLabel new];
-        label.userInteractionEnabled = NO;
-        if (title) sg_lyricsTitleMarquee = label;
-        else sg_lyricsArtistMarquee = label;
-    }
-    if (label.superview != player) [player addSubview:label];
-    return label;
-}
-
 // Keep Spotify's own title and artist on the lyrics page. The copies hid those labels and then
 // often had no text to show, so the song name vanished.
 static void placeLyricsMarquees(SGRLyricsLayout l) {

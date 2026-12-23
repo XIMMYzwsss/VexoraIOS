@@ -17,10 +17,6 @@ static BOOL sg_openingMore;
 
 static UIView *findMore(UIView *root);
 
-static void hideSpotifyMore(UIView *more) {
-    (void)more;
-}
-
 static void showSpotifyMore(UIView *more) {
     if (!more) return;
     for (UIView *walk = more; walk; walk = walk.superview) {
