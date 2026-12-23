@@ -15,7 +15,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
 
-static const CGFloat kSide = 32, kCoverGap = 16, kControlSide = 44, kColumnShare = 0.38;
+static const CGFloat kSide = 32, kControlSide = 44;
 static UIWindow *sg_window;
 // Shut from the screen: turning the phone again does not reopen it until it has stood upright.
 static BOOL sg_shut;
