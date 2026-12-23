@@ -33,15 +33,6 @@ static void watchMore(UIViewController *unit) {
 
 static UIView *findMore(UIView *root);
 
-static UIControl *controlIn(UIView *view) {
-    if ([view isKindOfClass:UIControl.class]) return (UIControl *)view;
-    for (UIView *sub in view.subviews) {
-        UIControl *found = controlIn(sub);
-        if (found) return found;
-    }
-    return nil;
-}
-
 void SGRPlayerTapMore(void) {
     UIView *more = sg_moreButton;
     if (more && !more.window) more = nil;
