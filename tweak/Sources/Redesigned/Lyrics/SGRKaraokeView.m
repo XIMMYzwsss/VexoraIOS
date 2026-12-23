@@ -2251,6 +2251,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     for (UIView *sibling in self.superview.subviews) {
         if (sibling == self) continue;
         if (_keepsSing && [sibling isKindOfClass:NSClassFromString(@"SGRSingControl")]) continue;
+        if (!self.paintsBackdrop) continue;
         if (_showing) sibling.alpha = 0;
     }
 }
@@ -2278,6 +2279,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     for (UIView *sibling in self.superview.subviews) {
         if (sibling == self) continue;
         if (_keepsSing && [sibling isKindOfClass:NSClassFromString(@"SGRSingControl")]) continue;
+        if (!self.paintsBackdrop) continue;
         sibling.alpha = showing ? 0 : 1;
     }
 }

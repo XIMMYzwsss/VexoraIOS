@@ -434,6 +434,7 @@ void SGRPlayerShowLandscape(BOOL show) {
             (void)finished;
             window.hidden = YES;
             SGRPlayerPortraitLyricsObscured(NO);
+            SGRPlayerResumePortrait();
             if (sg_window) return;
             for (UIWindow *other in scene.windows) {
                 if (other != window && !other.hidden && other.windowLevel == UIWindowLevelNormal) {

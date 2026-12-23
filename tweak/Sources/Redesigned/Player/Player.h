@@ -60,6 +60,7 @@ CGFloat SGRPlayerCoverScale(void);
 // Allow the lyrics screen to rotate into its two-column landscape layout.
 #define SGRKeyLandscapeLyrics @"spotifyglass.redesign.landscapeLyrics"
 void SGRPlayerLyricsOrientationChanged(void);
+void SGRPlayerResumePortrait(void);
 void SGRPlayerForceLandscapeLyrics(void);
 
 // Whether the playing track has lyrics the player can show.

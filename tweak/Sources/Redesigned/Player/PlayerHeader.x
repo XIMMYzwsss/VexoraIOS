@@ -48,7 +48,9 @@ void SGRPlayerTapMore(void) {
     more.hidden = NO;
     SGRPlayerMenuNoteMoreTap(more);
     SGRActivate(more);
-    more.userInteractionEnabled = NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        more.userInteractionEnabled = NO;
+    });
 }
 
 static NSString *visibleText(UILabel *label) {
@@ -94,7 +96,7 @@ void SGRPlayerPlaceGrabber(UIView *player) {
 }
 
 CGFloat SGRPlayerMusicShift(void) {
-    return SGRPlayerLyricsOpen() ? 0 : sg_musicShift;
+    return sg_musicShift;
 }
 
 void SGRPlayerUpdateMusicShift(UIView *player) {
@@ -167,6 +169,17 @@ void SGRPlayerStripTopChrome(UIView *player) {
         if (view == player) return;
         NSString *ident = view.accessibilityIdentifier ?: @"";
         if ([ident isEqualToString:@"now-playing-title-label"] || [ident isEqualToString:@"now-playing-subtitle-label"]) return;
+        if ([ident isEqualToString:@"Components.UI.ShuffleButton"] || [ident isEqualToString:@"Nowplaying-RepeatButton"]
+            || [ident isEqualToString:@"Components.ConnectButtonOutputSwitcher"] || [ident isEqualToString:@"QueueButtonNowPlaying"]) return;
+        BOOL inTitle = NO;
+        for (UIView *walk = view; walk; walk = walk.superview) {
+            UIResponder *owner = walk.nextResponder;
+            if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"InformationElementsUnit"]) {
+                inTitle = YES;
+                break;
+            }
+        }
+        if (inTitle) return;
         if ([ident hasPrefix:@"now-playing-context"] || [ident isEqualToString:@"Context menu"]
             || [ident isEqualToString:@"now-playing-minimize-button"]) {
             view.alpha = 0;

@@ -112,7 +112,7 @@ static SGRGlyphButton *lyricsGlyphIn(UIView *host) {
 static UIView *connectGlyphIn(UIView *holder) {
     __block UIView *glyph = nil;
     SGForEachView(holder, ^(UIView *view) {
-        if (!glyph && [view isKindOfClass:UIImageView.class] && view.bounds.size.width > 0 && view.bounds.size.width <= kGlyphMaxWidth) glyph = view;
+        if (!glyph && [view isKindOfClass:UIImageView.class] && view.bounds.size.width > 0 && view.bounds.size.width <= 44) glyph = view;
     });
     return glyph;
 }
@@ -327,6 +327,18 @@ static void lowerRow(UIView *row) {
     SGRPlayerLyricsChanged();
 
     UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
+    if (connect) {
+        connect.alpha = 1;
+        connect.hidden = NO;
+        connect.userInteractionEnabled = YES;
+        connect.accessibilityElementsHidden = NO;
+        UIView *connectHolder = arrangedAround(connect, host);
+        if (connectHolder) {
+            connectHolder.alpha = 1;
+            connectHolder.hidden = NO;
+            connectHolder.userInteractionEnabled = YES;
+        }
+    }
     // The unit lays out before Connect has sized its glyph, the first time the player opens: Connect is laid
     // out first so the glyph is there to move to the middle. Should it still be missing, Connect stays where
     // Spotify put it, since centering the whole control would leave the glyph well off the middle, and the unit
@@ -334,7 +346,11 @@ static void lowerRow(UIView *row) {
     [connect layoutIfNeeded];
     UIView *glyph = connectGlyphIn(connect);
     static NSUInteger lookedAgain;   // a Connect with no glyph at all is left alone after this many
-    if (glyph) lookedAgain = 0;
+    if (glyph) {
+        lookedAgain = 0;
+        glyph.alpha = 1;
+        glyph.hidden = NO;
+    }
     if (connect && !glyph && lookedAgain++ < 20) {
         __weak UIView *weakHost = host;
         dispatch_async(dispatch_get_main_queue(), ^{ [weakHost setNeedsLayout]; });

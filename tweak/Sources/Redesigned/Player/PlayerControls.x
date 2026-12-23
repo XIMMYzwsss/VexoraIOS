@@ -186,20 +186,27 @@ static void playGlyph(UIView *host) {
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     playGlyph(host);
-    // Shuffle and repeat stay on the transport row. The lyrics page hides them so the row matches
-    // Apple Music's lyrics transport: previous, pause and next.
+    // Shuffle and repeat stay on the transport row, including while lyrics are open.
     static char kShuffleKey, kRepeatKey, kAddKey;
-    UIView *scope = host.superview ?: host;
+    UIView *player = host;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    UIView *scope = player.bounds.size.height >= 600 ? player : (host.superview ?: host);
     SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.AddToButton", &kAddKey));
-    BOOL lyrics = SGRPlayerLyricsOpen();
     for (NSString *ident in @[@"Components.UI.ShuffleButton", @"Nowplaying-RepeatButton"]) {
         char *slot = [ident isEqualToString:@"Components.UI.ShuffleButton"] ? &kShuffleKey : &kRepeatKey;
         UIView *button = SGRFindByIdentifier(scope, ident, slot);
-        if (!button) continue;
-        if (lyrics) {
-            SGRPlayerVanish(button);
-            continue;
+        if (!button) {
+            __block UIView *found = nil;
+            SGForEachView(scope, ^(UIView *view) {
+                if (found) return;
+                NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+                NSString *name = view.accessibilityIdentifier.lowercaseString ?: @"";
+                if ([ident containsString:@"Shuffle"] && ([name containsString:@"shuffle"] || [label containsString:@"shuffle"])) found = view;
+                if ([ident containsString:@"Repeat"] && ([name containsString:@"repeat"] || [label isEqualToString:@"repeat"] || [label containsString:@"repeat"])) found = view;
+            });
+            button = found;
         }
+        if (!button) continue;
         button.alpha = 1;
         button.hidden = NO;
         button.userInteractionEnabled = YES;
@@ -210,8 +217,6 @@ static void playGlyph(UIView *host) {
             holder.userInteractionEnabled = YES;
         }
     }
-    UIView *player = host;
-    while (player.superview && player.bounds.size.height < 600) player = player.superview;
     if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
 }
 %end

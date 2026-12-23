@@ -70,6 +70,7 @@ static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: th
 @class SGRPlayerLyricsOverlay;
 static void syncSingControl(SGRPlayerLyricsOverlay *overlay);
 static void restartRest(void);
+static void replace(void);
 @class SGRPortraitLyricsController;
 static SGRPortraitLyricsController *sg_page;
 
@@ -142,6 +143,7 @@ static SGRPortraitLyricsController *sg_page;
         _lyrics.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         // Sing's mic stays while the lines are on their own, moving down with them (setAlone).
         _lyrics.keepsSing = YES;
+        _lyrics.paintsBackdrop = NO;
     }
     if (_lyrics.superview != _stage) [_stage addSubview:_lyrics];
     _lyrics.frame = _stage.bounds;
@@ -213,7 +215,7 @@ static CGFloat trailingEdgeIn(UIView *info) {
 // own fade would have been rather than cutting it.
 static void clipTitle(UIView *element, CGFloat width) {
     CGRect bounds = element.bounds;
-    if (width >= bounds.size.width - 0.5 || bounds.size.height < 1) {
+    if (width < 8 || width >= bounds.size.width - 0.5 || bounds.size.height < 1) {
         element.layer.mask = nil;
         return;
     }
@@ -645,6 +647,17 @@ static void setOpen(BOOL open, BOOL animated) {
             placeTitleRow(layoutIn(host));
             SGRPlayerPlaceStack(host);
             sg_moving = NO;
+            for (NSNumber *wait in @[@0.05, @0.25]) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    if (sg_open || !sg_host) return;
+                    [sg_info.viewIfLoaded setNeedsLayout];
+                    [sg_host setNeedsLayout];
+                    SGRPlayerUpdateMusicShift(sg_host);
+                    placeTitleRow(layoutIn(sg_host));
+                    SGRPlayerPlaceStack(sg_host);
+                    SGRPlayerStripTopChrome(sg_host);
+                });
+            }
         };
         if (animated && overlay.superview && !SGRReduceMotion()) {
             sg_moving = YES;
@@ -656,6 +669,23 @@ static void setOpen(BOOL open, BOOL animated) {
     }
     SGRPlayerMotionCoverLaidOut();
     SGLog(@"redesign player: lyrics %@", open ? @"on the player" : @"back on the player");
+}
+
+void SGRPlayerResumePortrait(void) {
+    UIView *host = sg_host;
+    if (!host) return;
+    [sg_info.viewIfLoaded setNeedsLayout];
+    [sg_info.viewIfLoaded layoutIfNeeded];
+    [host setNeedsLayout];
+    [host layoutIfNeeded];
+    if (!sg_open) {
+        SGRPlayerUpdateMusicShift(host);
+        placeTitleRow(layoutIn(host));
+        SGRPlayerPlaceStack(host);
+    } else {
+        replace();
+    }
+    SGRPlayerStripTopChrome(host);
 }
 
 void SGRPlayerToggleLyrics(void) {
@@ -780,6 +810,15 @@ static void musicTitleRow(UIView *host) {
     UIView *artistRoot = SGRFindByIdentifier(host, @"now-playing-subtitle-label", &kSubtitleKey);
     UILabel *title = labelInside(titleRoot);
     UILabel *artist = labelInside(artistRoot);
+    for (UIView *shown in @[titleRoot ?: NSNull.null, artistRoot ?: NSNull.null, sg_titleElement ?: NSNull.null]) {
+        if (![shown isKindOfClass:UIView.class]) continue;
+        shown.hidden = NO;
+        shown.alpha = 1;
+        SGForEachView(shown, ^(UIView *view) {
+            view.hidden = NO;
+            view.alpha = 1;
+        });
+    }
     if (title) {
         title.textColor = UIColor.whiteColor;
         UIFont *font = [UIFont systemFontOfSize:MAX(title.font.pointSize, 22) weight:UIFontWeightBold];
@@ -815,17 +854,21 @@ static void musicTitleRow(UIView *host) {
         more.onTap = ^{ titleMoreTapped(); };
         objc_setAssociatedObject(host, &kTitleMoreKey, more, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (more.superview != host) [host addSubview:more];
-    more.bounds = CGRectMake(0, 0, 36, 36);
-    CGFloat midY = sg_titleElement ? CGRectGetMidY([sg_titleElement convertRect:sg_titleElement.bounds toView:host]) : CGRectGetMidY(host.bounds);
-    more.center = CGPointMake(host.bounds.size.width - 28, midY);
+    UIView *player = host;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    if (player.bounds.size.height < 600) player = host;
+    if (more.superview != player) [player addSubview:more];
+    more.bounds = CGRectMake(0, 0, 44, 44);
+    CGFloat midY = sg_titleElement ? CGRectGetMidY([sg_titleElement convertRect:sg_titleElement.bounds toView:player]) : CGRectGetMidY(player.bounds);
+    more.center = CGPointMake(player.bounds.size.width - 28, midY);
     more.hidden = NO;
     more.alpha = 1;
     more.userInteractionEnabled = YES;
-    [host bringSubviewToFront:more];
+    [player bringSubviewToFront:more];
 
     UIView *hide = hideSongButtonIn(host);
-    CGFloat titleRight = CGRectGetMinX(more.frame) - 8;
+    CGPoint moreInHost = [player convertPoint:more.center toView:host];
+    CGFloat titleRight = moreInHost.x - more.bounds.size.width / 2 - 8;
     if (hide && hide.bounds.size.width > 8 && hide.bounds.size.height > 8) {
         hide.hidden = NO;
         hide.alpha = 1;
@@ -836,15 +879,15 @@ static void musicTitleRow(UIView *host) {
         holder.hidden = NO;
         holder.alpha = 1;
         holder.userInteractionEnabled = YES;
-        CGFloat hideX = CGRectGetMinX(more.frame) - 8 - hide.bounds.size.width / 2;
+        CGFloat hideX = titleRight - hide.bounds.size.width / 2;
         CGPoint inHolder = [hide convertPoint:CGPointMake(CGRectGetMidX(hide.bounds), CGRectGetMidY(hide.bounds)) toView:holder];
         CGPoint untransformed = CGPointMake(holder.center.x + inHolder.x - CGRectGetMidX(holder.bounds),
                                             holder.center.y + inHolder.y - CGRectGetMidY(holder.bounds));
         CGPoint hideNow = holder.superview ? [holder.superview convertPoint:untransformed toView:host] : untransformed;
-        CGAffineTransform move = CGAffineTransformMakeTranslation(round(hideX - hideNow.x), round(midY - hideNow.y));
+        CGAffineTransform move = CGAffineTransformMakeTranslation(round(hideX - hideNow.x), round(moreInHost.y - hideNow.y));
         if (!CGAffineTransformEqualToTransform(holder.transform, move)) holder.transform = move;
         [host bringSubviewToFront:holder];
-        [host bringSubviewToFront:more];
+        [player bringSubviewToFront:more];
         titleRight = hideX - hide.bounds.size.width / 2 - 8;
     }
 
