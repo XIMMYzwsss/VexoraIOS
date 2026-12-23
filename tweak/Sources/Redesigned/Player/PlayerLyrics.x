@@ -648,8 +648,8 @@ static void setOpen(BOOL open, BOOL animated) {
         SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
         void (^leave)(void) = ^{
             if (overlay) {
-                overlay.thumb.transform = CGAffineTransformIdentity;
                 overlay.stage.alpha = 0;
+                overlay.hidden = YES;
             }
             if (sg_titleElement) {
                 sg_titleElement.transform = CGAffineTransformIdentity;
@@ -678,13 +678,9 @@ static void setOpen(BOOL open, BOOL animated) {
                 });
             }
         };
-        if (animated && overlay.superview && !SGRReduceMotion()) {
-            sg_moving = YES;
-            SGRAnimateLayout(host, leave, done);
-        } else {
-            leave();
-            done(YES);
-        }
+        // Closing puts the cover back at once. Animating the thumbnail home zooms it into the middle of the player.
+        leave();
+        done(YES);
     }
     SGRPlayerMotionCoverLaidOut();
     SGLog(@"redesign player: lyrics %@", open ? @"on the player" : @"back on the player");

@@ -115,21 +115,19 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self applyFonts];
     [self.view addSubview:_title];
     [self.view addSubview:_artist];
-    // Where the Music app keeps a song's ⋯. The cover tap is the way back to portrait.
+    // Landscape lyrics keep the cover, the names and the lines. The ⋯ and the transport stay off this screen.
     _close = controlButton(@"arrow.down.right.and.arrow.up.left", 17, @"Exit full screen", @selector(turnBack), self);
     _close.hidden = YES;
-    [self.view addSubview:_close];
     _more = controlButton(@"ellipsis", 18, @"More", @selector(openMore), self);
-    [self.view addSubview:_more];
-
+    _more.hidden = YES;
+    _more.userInteractionEnabled = NO;
     _play = controlButton(@"pause.fill", 30, @"Pause", @selector(togglePlay), self);
     _controls = [[UIStackView alloc] initWithArrangedSubviews:@[
         controlButton(@"backward.fill", 24, @"Previous track", @selector(previous), self), _play,
         controlButton(@"forward.fill", 24, @"Next track", @selector(next), self),
     ]];
-    _controls.distribution = UIStackViewDistributionEqualSpacing;
-    _controls.alignment = UIStackViewAlignmentCenter;
-    [self.view addSubview:_controls];
+    _controls.hidden = YES;
+    _controls.userInteractionEnabled = NO;
 
     _stage = [UIView new];
     _stage.backgroundColor = UIColor.clearColor;
@@ -174,22 +172,16 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _grabber.center = CGPointMake(CGRectGetMidX(self.view.bounds), CGRectGetMinY(safe) + 10);
     CGFloat left = CGRectGetMinX(safe) + kSide;
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
-    CGFloat textHeight = titleHeight + artistHeight;
     CGFloat side = MIN(safe.size.height - 28, safe.size.width * 0.42);
     CGFloat top = CGRectGetMidY(safe) - side / 2 + 6;
     _cover.frame = CGRectMake(left, top, side, side);
     CGFloat linesLeft = CGRectGetMaxX(_cover.frame) + 28;
-    CGFloat moreX = CGRectGetMaxX(safe) - kSide - kControlSide;
     CGFloat textTop = CGRectGetMinY(_cover.frame);
-    _more.frame = CGRectMake(moreX, textTop + (textHeight - kControlSide) / 2, kControlSide, kControlSide);
-    _close.frame = _more.frame;
-    CGFloat textWidth = MAX(40, moreX - 8 - linesLeft);
+    CGFloat textWidth = MAX(40, CGRectGetMaxX(safe) - kSide - linesLeft);
     _title.frame = CGRectMake(linesLeft, textTop, textWidth, titleHeight);
     _artist.frame = CGRectMake(linesLeft, CGRectGetMaxY(_title.frame), textWidth, artistHeight);
-    CGFloat controlsHeight = kControlSide;
-    _controls.frame = CGRectMake(linesLeft, CGRectGetMaxY(safe) - controlsHeight - 4, textWidth, controlsHeight);
     CGFloat stageY = CGRectGetMaxY(_artist.frame) + 18;
-    CGFloat stageH = MAX(1, CGRectGetMinY(_controls.frame) - 8 - stageY);
+    CGFloat stageH = MAX(1, CGRectGetMaxY(safe) - 8 - stageY);
     _stage.frame = CGRectMake(linesLeft, stageY, CGRectGetMaxX(safe) - linesLeft, stageH);
     _lyrics.frame = _stage.bounds;
     SGRLyricsFillScreen(self.view, _field);
@@ -335,7 +327,10 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // Back at a tap with the Kit's response, from where a fade out is; they go with the slow fade, as the
     // portrait player's do (PlayerLyrics.x).
     SGRAnimate(shown ? SGRMotionRespond : SGRMotionFade, ^{
-        for (UIView *view in @[self->_controls, self->_close, self->_more, self->_title, self->_artist]) view.alpha = shown ? 1 : 0;
+        for (UIView *view in @[self->_title, self->_artist]) view.alpha = shown ? 1 : 0;
+        self->_controls.alpha = 0;
+        self->_close.alpha = 0;
+        self->_more.alpha = 0;
         self->_lyrics.extrasHidden = !shown;
     }, nil);
     if (shown) [self restartRest];

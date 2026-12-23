@@ -410,22 +410,41 @@ static void hideSheet(SGRPlayerMenuTakeover *t, UIView *container) {
     hidePresentation(sheetViewOf(t.sheet), container);
 }
 
+static UIView *menuAnchorButton(SGRPlayerMenuTakeover *t) {
+    UIView *button = t.button;
+    if (!button) return nil;
+    UIView *player = button;
+    while (player.superview && player.bounds.size.height < player.superview.bounds.size.height - 1) player = player.superview;
+    UIView *drawn = SGRPlayerSpotifyMore(player);
+    return drawn.window ? drawn : button;
+}
+
 static void placeCard(SGRPlayerMenuTakeover *t, UIView *container) {
     if (!t.revealed) hideSheet(t, container);
-    UIView *button = t.button;
-    CGRect anchor = button.window && button.window == container.window ? [button convertRect:button.bounds toView:container] : CGRectNull;
-    CGFloat width = SGRPlayerMenuWidth, right, top;
-    if (!CGRectIsNull(anchor)) {
-        right = CGRectGetMaxX(anchor) - 2;
-        top = CGRectGetMinY(anchor) + 2;
-    } else {
-        right = container.bounds.size.width - SGRSideMargin;
-        top = container.safeAreaInsets.top + SGRGrid;
+    UIView *button = menuAnchorButton(t);
+    CGRect anchor = CGRectNull;
+    if (button.window && container.window) {
+        CGRect onScreen = [button convertRect:button.bounds toView:nil];
+        anchor = [container convertRect:onScreen fromView:nil];
     }
+    CGFloat width = SGRPlayerMenuWidth;
+    // The Music app's menu sits on the trailing margin and opens up from the title-row ⋯.
+    CGFloat right = container.bounds.size.width - SGRSideMargin;
     CGFloat x = MAX(SGRSideMargin, right - width);
-    CGFloat bottom = container.bounds.size.height - MAX(container.safeAreaInsets.bottom, SGRSideMargin) - SGRGrid;
-    t.card.maxHeight = MAX(120, bottom - top);
+    CGFloat safeTop = container.safeAreaInsets.top + SGRGrid;
+    CGFloat safeBottom = container.bounds.size.height - MAX(container.safeAreaInsets.bottom, SGRSideMargin) - SGRGrid;
+    t.card.maxHeight = MAX(120, safeBottom - safeTop);
     CGFloat height = MIN(t.card.preferredHeight, t.card.maxHeight);
+    CGFloat top;
+    if (!CGRectIsNull(anchor)) {
+        CGFloat below = CGRectGetMaxY(anchor) + 6;
+        CGFloat above = CGRectGetMinY(anchor) - 6 - height;
+        if (below + height <= safeBottom) top = below;
+        else if (above >= safeTop) top = above;
+        else top = MAX(safeTop, MIN(CGRectGetMinY(anchor), safeBottom - height));
+    } else {
+        top = safeTop;
+    }
     // Bounds and centre, not the frame: the card may be mid-growth, under a transform.
     t.card.bounds = CGRectMake(0, 0, width, height);
     t.card.center = CGPointMake(x + width / 2, top + height / 2);
@@ -433,9 +452,10 @@ static void placeCard(SGRPlayerMenuTakeover *t, UIView *container) {
 }
 
 static CGPoint anchorInCard(SGRPlayerMenuTakeover *t) {
-    UIView *button = t.button;
+    UIView *button = menuAnchorButton(t);
     if (!button.window) return CGPointMake(t.card.bounds.size.width - SGRGlassCircleSize / 2, SGRGlassCircleSize / 2);
-    return [button convertPoint:CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds)) toView:t.card];
+    CGPoint onScreen = [button convertPoint:CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds)) toView:nil];
+    return [t.card convertPoint:onScreen fromView:nil];
 }
 
 static void closeCard(SGRPlayerMenuTakeover *t) {
@@ -494,23 +514,37 @@ static SGRPlayerMenuItem *itemFor(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotify
     return item;
 }
 
+static BOOL favoriteUndoTitle(NSString *text) {
+    if (![text containsString:@"remove"] && ![text containsString:@"unlike"] && ![text containsString:@"unfavorite"]
+        && ![text containsString:@"unfavourite"]) return NO;
+    return [text containsString:@"like"] || [text containsString:@"liked"] || [text containsString:@"library"]
+        || [text containsString:@"favorite"] || [text containsString:@"favourite"] || [text containsString:@"saved"];
+}
+
+static BOOL favoriteTitle(NSString *text) {
+    return favoriteUndoTitle(text) || [text containsString:@"favorite"] || [text containsString:@"favourite"]
+        || [text containsString:@"like"] || [text containsString:@"liked"] || [text containsString:@"library"]
+        || [text isEqualToString:@"save"] || [text hasPrefix:@"save "];
+}
+
 // The Music app's menu, in its order: Add, Favorite, Share, then the rows under them.
 // Anything Spotify adds that is not one of those stays out.
 static NSInteger appleMenuRank(NSString *title) {
     NSString *text = title.lowercaseString ?: @"";
     if ([text containsString:@"queue"] || [text containsString:@"exclude"] || [text containsString:@"taste"]
-        || [text containsString:@"remove"] || [text containsString:@"download"] || [text containsString:@"sleep"]
+        || [text containsString:@"download"] || [text containsString:@"sleep"]
         || [text containsString:@"report"] || [text containsString:@"hide"] || [text containsString:@"speed"]
         || [text containsString:@"pitch"] || [text containsString:@"canvas"]) return -1;
+    // A liked song's row becomes Remove from Liked Songs. That stays Favorite so it can be undone.
+    if ([text containsString:@"remove"] && !favoriteUndoTitle(text)) return -1;
     if ([text containsString:@"lyric"]) return 8;
     if ([text containsString:@"credit"]) return 7;
+    if ([text containsString:@"station"] || [text containsString:@"radio"]) return 4;
     if ([text containsString:@"artist"]) return 6;
     if ([text containsString:@"album"]) return 5;
-    if ([text containsString:@"station"] || [text containsString:@"radio"]) return 4;
     if ([text containsString:@"playlist"]) return 3;
     if ([text isEqualToString:@"share"] || ([text hasPrefix:@"share"] && ![text containsString:@"lyric"])) return 2;
-    if ([text containsString:@"favorite"] || [text containsString:@"favourite"] || [text containsString:@"like"]
-        || [text containsString:@"library"] || [text isEqualToString:@"save"]) return 1;
+    if (favoriteTitle(text)) return 1;
     if ([text isEqualToString:@"add"] || [text hasPrefix:@"add "]) return 0;
     return -1;
 }
@@ -556,12 +590,16 @@ static NSArray<SGRPlayerMenuItem *> *sortedItems(NSArray<NSArray *> *pairs) {
 
 static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NSArray<SGRPlayerMenuSpotifyRow *> *rows) {
     NSMutableArray<NSArray *> *tiles = [NSMutableArray array], *main = [NSMutableArray array];
+    NSMutableSet<NSNumber *> *seen = [NSMutableSet set];
     for (SGRPlayerMenuSpotifyRow *row in rows) {
         NSInteger rank = appleMenuRank(row.title);
-        if (rank < 0) continue;
+        if (rank < 0 || [seen containsObject:@(rank)]) continue;
+        [seen addObject:@(rank)];
         SGRPlayerMenuItem *item = itemFor(t, row, NULL);
         item.title = appleMenuTitle(rank, row.title);
-        item.image = symbol(appleMenuSymbol(rank)) ?: row.image;
+        NSString *glyph = appleMenuSymbol(rank);
+        if (rank == 1 && favoriteUndoTitle(row.title.lowercaseString ?: @"")) glyph = @"star.fill";
+        item.image = symbol(glyph) ?: row.image;
         [(rank < 3 ? tiles : main) addObject:@[@(rank), item]];
     }
     NSMutableArray<SGRPlayerMenuSection *> *sections = [NSMutableArray array];
