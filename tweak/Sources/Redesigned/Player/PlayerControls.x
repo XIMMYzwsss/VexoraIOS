@@ -186,18 +186,25 @@ static void playGlyph(UIView *host) {
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     playGlyph(host);
-    // Shuffle stays off the transport row. Repeat stays, so the loop control is still there.
+    // Shuffle and repeat stay on the transport row. The lyrics page hides them so the row matches
+    // Apple Music's lyrics transport: previous, pause and next.
     static char kShuffleKey, kRepeatKey, kAddKey;
     UIView *scope = host.superview ?: host;
-    SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.ShuffleButton", &kShuffleKey));
     SGRPlayerVanish(SGRFindByIdentifier(scope, @"Components.UI.AddToButton", &kAddKey));
-    UIView *repeat = SGRFindByIdentifier(scope, @"Nowplaying-RepeatButton", &kRepeatKey);
-    if (repeat) {
-        repeat.alpha = 1;
-        repeat.hidden = NO;
-        repeat.userInteractionEnabled = YES;
-        repeat.accessibilityElementsHidden = NO;
-        for (UIView *holder = repeat.superview; holder && holder != scope; holder = holder.superview) {
+    BOOL lyrics = SGRPlayerLyricsOpen();
+    for (NSString *ident in @[@"Components.UI.ShuffleButton", @"Nowplaying-RepeatButton"]) {
+        char *slot = [ident isEqualToString:@"Components.UI.ShuffleButton"] ? &kShuffleKey : &kRepeatKey;
+        UIView *button = SGRFindByIdentifier(scope, ident, slot);
+        if (!button) continue;
+        if (lyrics) {
+            SGRPlayerVanish(button);
+            continue;
+        }
+        button.alpha = 1;
+        button.hidden = NO;
+        button.userInteractionEnabled = YES;
+        button.accessibilityElementsHidden = NO;
+        for (UIView *holder = button.superview; holder && holder != scope; holder = holder.superview) {
             holder.alpha = 1;
             holder.hidden = NO;
             holder.userInteractionEnabled = YES;

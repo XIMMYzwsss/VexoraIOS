@@ -70,6 +70,8 @@ static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: th
 @class SGRPlayerLyricsOverlay;
 static void syncSingControl(SGRPlayerLyricsOverlay *overlay);
 static void restartRest(void);
+@class SGRPortraitLyricsController;
+static SGRPortraitLyricsController *sg_page;
 
 #pragma mark - the overlay
 
@@ -248,6 +250,11 @@ static void placeTitleRow(SGRLyricsLayout l) {
     // Closed it reaches as far as Spotify meant it to; moved, only as far as the controls it moved toward.
     CGFloat room = CGFLOAT_MAX;
     if (sg_open) room = trailingEdgeIn(info) - kTitleGap - (CGRectGetMinX(untransformed(title, info)) + shift);
+    UIView *more = objc_getAssociatedObject(info, &kTitleMoreKey);
+    if (more && !more.hidden && more.alpha > 0.05) {
+        CGFloat visibleLeft = CGRectGetMinX(untransformed(title, info)) + shift;
+        room = MIN(room, CGRectGetMinX(SGFrameIn(more, info)) - kTitleGap - visibleLeft);
+    }
     clipTitle(title, room);
 }
 
@@ -527,7 +534,7 @@ static void syncSingControl(SGRPlayerLyricsOverlay *overlay) {
 @end
 
 static void setAlone(BOOL alone, BOOL animated) {
-    if (sg_open) return;
+    if (!sg_open) return;
     UIView *host = sg_host;
     if (alone == sg_alone || !host || (alone && !sg_open)) return;
     SGRLyricsLayout l = layoutIn(host);
@@ -569,30 +576,86 @@ static void setAlone(BOOL alone, BOOL animated) {
 }
 
 static void setOpen(BOOL open, BOOL animated) {
-    (void)animated;
     if (open == sg_open) return;
     if (open && !SGRPlayerLyricsAvailable()) return;
-    sg_open = open;
-    SGRPlayerLyricsChanged();
-    SGRPlayerShowPortraitLyrics(open);
-    if (open) SGRPlayerLyricsOrientationChanged();
-    if (!open) {
+    UIView *host = sg_host;
+    if (!host) return;
+    SGRLyricsLayout l = layoutIn(host);
+    if (open && !l.ok) return;
+
+    if (sg_page) SGRPlayerShowPortraitLyrics(NO);
+
+    if (open) {
+        SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+        if (!overlay) {
+            overlay = [[SGRPlayerLyricsOverlay alloc] initWithFrame:host.bounds];
+            objc_setAssociatedObject(host, &kOverlayKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        overlay.cover.image = SGRNowPlayingArtwork(NULL, NULL);
+        overlay.thumb.transform = CGAffineTransformIdentity;
+        overlay.stage.alpha = 0;
+        [overlay lyrics];
+        if (overlay.superview != host) [host addSubview:overlay];
+        place(overlay, host, l);
+        overlay.thumb.transform = CGAffineTransformIdentity;
+        SGRPlayerCoverList().alpha = 0;
+        sg_floating.viewIfLoaded.alpha = 0;
+        sg_open = YES;
+        SGRPlayerLyricsChanged();
+        void (^arrive)(void) = ^{
+            overlay.thumb.transform = thumbTransform(l);
+            overlay.stage.alpha = 1;
+            placeTitleRow(l);
+        };
+        if (animated && !SGRReduceMotion()) {
+            sg_moving = YES;
+            SGRAnimateLayout(host, arrive, ^(BOOL finished) {
+                (void)finished;
+                sg_moving = NO;
+            });
+        } else {
+            arrive();
+        }
+        restartRest();
+        SGRPlayerLyricsOrientationChanged();
+        SGRPlayerPlaceStack(host);
+    } else {
         setAlone(NO, NO);
         SGRPlayerShowLandscape(NO);
-        sg_floating.viewIfLoaded.alpha = 1;
-        SGRPlayerCoverList().alpha = 1;
-        if (sg_titleElement) {
-            sg_titleElement.transform = CGAffineTransformIdentity;
-            sg_titleElement.layer.mask = nil;
-        }
-        if (sg_host) {
-            SGRPlayerUpdateMusicShift(sg_host);
-            placeTitleRow(layoutIn(sg_host));
-            SGRPlayerPlaceStack(sg_host);
+        sg_open = NO;
+        SGRPlayerLyricsChanged();
+        SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+        void (^leave)(void) = ^{
+            if (overlay) {
+                overlay.thumb.transform = CGAffineTransformIdentity;
+                overlay.stage.alpha = 0;
+            }
+            if (sg_titleElement) {
+                sg_titleElement.transform = CGAffineTransformIdentity;
+                sg_titleElement.layer.mask = nil;
+            }
+            placeTitleRow(layoutIn(host));
+        };
+        void (^done)(BOOL) = ^(BOOL finished) {
+            (void)finished;
+            [overlay removeFromSuperview];
+            SGRPlayerCoverList().alpha = 1;
+            sg_floating.viewIfLoaded.alpha = 1;
+            SGRPlayerUpdateMusicShift(host);
+            placeTitleRow(layoutIn(host));
+            SGRPlayerPlaceStack(host);
+            sg_moving = NO;
+        };
+        if (animated && overlay.superview && !SGRReduceMotion()) {
+            sg_moving = YES;
+            SGRAnimateLayout(host, leave, done);
+        } else {
+            leave();
+            done(YES);
         }
     }
     SGRPlayerMotionCoverLaidOut();
-    SGLog(@"redesign player: lyrics %@", open ? @"on their own page" : @"back on the player");
+    SGLog(@"redesign player: lyrics %@", open ? @"on the player" : @"back on the player");
 }
 
 void SGRPlayerToggleLyrics(void) {
@@ -603,11 +666,25 @@ void SGRPlayerToggleLyrics(void) {
 // A layout pass, a new track or a turn of the phone: the state is put back where it belongs without
 // animating, since the frames it is measured from have just changed.
 static void replace(void) {
-    if (sg_open) return;
     UIView *host = sg_host;
     if (!host || sg_moving) return;   // a pass in the middle of the transition would cut it short
-    placeTitleRow(layoutIn(host));
-    sg_floating.viewIfLoaded.alpha = 1;
+    if (!sg_open) {
+        placeTitleRow(layoutIn(host));
+        sg_floating.viewIfLoaded.alpha = 1;
+        return;
+    }
+    SGRLyricsLayout l = layoutIn(host);
+    if (!l.ok) return;
+    if (sg_alone) l.stage = aloneStage(host, l);
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    if (overlay.superview) {
+        place(overlay, host, l);
+        overlay.thumb.transform = thumbTransform(l);
+        overlay.stage.alpha = 1;
+    }
+    placeTitleRow(l);
+    SGRPlayerCoverList().alpha = 0;
+    sg_floating.viewIfLoaded.alpha = 0;
 }
 
 #pragma mark - the units
@@ -772,15 +849,17 @@ static void musicTitleRow(UIView *host) {
     }
 
     // With the add button gone, the title can run up to the ⋯, or to the hide button when that is showing.
+    // The element is not widened over those buttons: a wider title view takes their taps.
     if (sg_titleElement) {
         CGRect frame = sg_titleElement.frame;
         CGFloat right = [host convertPoint:CGPointMake(titleRight, 0) toView:sg_titleElement.superview].x;
-        CGFloat width = MAX(frame.size.width, right - CGRectGetMinX(frame));
-        if (width > frame.size.width + 1) {
+        CGFloat width = MAX(40, right - CGRectGetMinX(frame));
+        if (fabs(frame.size.width - width) > 1) {
             frame.size.width = width;
             sg_titleElement.frame = frame;
         }
         if (title) title.preferredMaxLayoutWidth = MAX(40, width - 4);
+        clipTitle(sg_titleElement, width);
     }
 }
 
@@ -903,8 +982,6 @@ static const CGFloat kPageCover = 72, kPagePad = 20, kPageGap = 12;
 
 @interface SGRPortraitLyricsController : UIViewController <SGPlayerStateObserver>
 @end
-
-static SGRPortraitLyricsController *sg_page;
 
 @implementation SGRPortraitLyricsController {
     SGRArtworkField *_field;

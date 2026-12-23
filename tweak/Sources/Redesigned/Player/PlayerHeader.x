@@ -44,8 +44,11 @@ void SGRPlayerTapMore(void) {
         SGRPlayerMenuWatchMoreButton(more);
     }
     if (!more) return;
+    more.userInteractionEnabled = YES;
+    more.hidden = NO;
     SGRPlayerMenuNoteMoreTap(more);
     SGRActivate(more);
+    more.userInteractionEnabled = NO;
 }
 
 static NSString *visibleText(UILabel *label) {
@@ -174,7 +177,8 @@ void SGRPlayerStripTopChrome(UIView *player) {
         BOOL text = [view isKindOfClass:UILabel.class] || [NSStringFromClass(view.class) containsString:@"Marquee"];
         BOOL pill = frame.size.height <= 40 && frame.size.width >= 72 && frame.size.width <= player.bounds.size.width - 70
             && fabs(CGRectGetMidX(frame) - CGRectGetMidX(player.bounds)) < 36;
-        BOOL topButton = [view isKindOfClass:UIControl.class] && frame.size.width <= 52 && frame.size.height <= 52
+        BOOL ours = [view isKindOfClass:NSClassFromString(@"SGRGlyphButton")];
+        BOOL topButton = !ours && [view isKindOfClass:UIControl.class] && frame.size.width <= 52 && frame.size.height <= 52
             && (CGRectGetMinX(frame) < 64 || CGRectGetMaxX(frame) > player.bounds.size.width - 64);
         if (text || pill || topButton) {
             if (text && [view isKindOfClass:UILabel.class]) {

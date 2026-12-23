@@ -1,8 +1,8 @@
 // Player redesign: the lyrics turn sideways with the phone onto a landscape screen of their own. The cover
-// is on the left with the title, the artist and the controls under it, and the lines are on the right.
-// The cover, the title and the controls stay on screen. The button beside
-// the title turns the screen back to portrait, as VoiceOver's escape does, for a phone held flat or on its
-// side; the screen stays shut then until the phone has stood upright again.
+// is on the left. The title, the artist and ⋯ sit at the top of the right side, with the lines under them,
+// the way Apple Music lays landscape lyrics out. A tap on the cover turns the screen back to portrait,
+// as VoiceOver's escape does, for a phone held flat or on its side; the screen stays shut then until the
+// phone has stood upright again.
 //
 // Spotify's iPhone Info.plist allows portrait only. The app stays that way. The lyrics window is the
 // one that turns: the delegate answers landscape for that window and portrait for every other.
@@ -30,7 +30,8 @@ static BOOL sg_shut;
     UIImageView *_cover;
     SGMarqueeLabel *_title, *_artist;
     UIStackView *_controls;
-    UIButton *_play, *_close;
+    UIButton *_play, *_close, *_more;
+    UIView *_grabber;
     UIView *_stage;   // the lines' own view: the karaoke view dims every sibling it has
     SGRKaraokeView *_lyrics;
     NSTimer *_rest;
@@ -95,7 +96,16 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _cover.layer.cornerRadius = SGRRadiusArtwork;
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     _cover.image = art;
+    _cover.userInteractionEnabled = YES;
+    [_cover addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(turnBack)]];
     [self.view addSubview:_cover];
+
+    _grabber = [UIView new];
+    _grabber.userInteractionEnabled = NO;
+    _grabber.backgroundColor = [UIColor colorWithWhite:1 alpha:0.42];
+    _grabber.layer.cornerRadius = 2.5;
+    _grabber.layer.cornerCurve = kCACornerCurveContinuous;
+    [self.view addSubview:_grabber];
 
     // A title or artist too long for the column scrolls, as the player's own do.
     _title = [SGMarqueeLabel new];
@@ -105,9 +115,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [self applyFonts];
     [self.view addSubview:_title];
     [self.view addSubview:_artist];
-    // Where the Music app keeps a song's ⋯: the way back to the player, for a phone that is not turned back.
+    // Where the Music app keeps a song's ⋯. The cover tap is the way back to portrait.
     _close = controlButton(@"arrow.down.right.and.arrow.up.left", 17, @"Exit full screen", @selector(turnBack), self);
+    _close.hidden = YES;
     [self.view addSubview:_close];
+    _more = controlButton(@"ellipsis", 18, @"More", @selector(openMore), self);
+    [self.view addSubview:_more];
 
     _play = controlButton(@"pause.fill", 30, @"Pause", @selector(togglePlay), self);
     _controls = [[UIStackView alloc] initWithArrangedSubviews:@[
@@ -157,21 +170,27 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGRect safe = UIEdgeInsetsInsetRect(self.view.bounds, self.view.safeAreaInsets);
-    CGFloat column = round(safe.size.width * kColumnShare);
+    _grabber.bounds = CGRectMake(0, 0, 54, 5);
+    _grabber.center = CGPointMake(CGRectGetMidX(self.view.bounds), CGRectGetMinY(safe) + 10);
     CGFloat left = CGRectGetMinX(safe) + kSide;
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
-    CGFloat textHeight = MAX(titleHeight + artistHeight, kControlSide), controlsHeight = kControlSide;
-    CGFloat side = MIN(column - kSide, safe.size.height - 2 * kSide - textHeight - controlsHeight - 2 * kCoverGap);
-    CGFloat top = CGRectGetMidY(safe) - (side + kCoverGap + textHeight + kCoverGap + controlsHeight) / 2;
+    CGFloat textHeight = titleHeight + artistHeight;
+    CGFloat side = MIN(safe.size.height - 28, safe.size.width * 0.42);
+    CGFloat top = CGRectGetMidY(safe) - side / 2 + 6;
     _cover.frame = CGRectMake(left, top, side, side);
-    // The close button at the text's trailing end, its glyph (about 20pt in the 44pt square) at the cover's edge.
-    CGFloat textTop = CGRectGetMaxY(_cover.frame) + kCoverGap;
-    _close.frame = CGRectMake(left + side - kControlSide + 12, textTop + (textHeight - kControlSide) / 2, kControlSide, kControlSide);
-    _title.frame = CGRectMake(left, textTop + (textHeight - titleHeight - artistHeight) / 2, side - kControlSide, titleHeight);
-    _artist.frame = CGRectMake(left, CGRectGetMaxY(_title.frame), side - kControlSide, artistHeight);
-    _controls.frame = CGRectMake(left + side * 0.1, textTop + textHeight + kCoverGap, side * 0.8, controlsHeight);
-    CGFloat linesLeft = left + side + kSide;
-    _stage.frame = CGRectMake(linesLeft, CGRectGetMinY(safe), CGRectGetMaxX(safe) - linesLeft, safe.size.height);
+    CGFloat linesLeft = CGRectGetMaxX(_cover.frame) + 28;
+    CGFloat moreX = CGRectGetMaxX(safe) - kSide - kControlSide;
+    CGFloat textTop = CGRectGetMinY(_cover.frame);
+    _more.frame = CGRectMake(moreX, textTop + (textHeight - kControlSide) / 2, kControlSide, kControlSide);
+    _close.frame = _more.frame;
+    CGFloat textWidth = MAX(40, moreX - 8 - linesLeft);
+    _title.frame = CGRectMake(linesLeft, textTop, textWidth, titleHeight);
+    _artist.frame = CGRectMake(linesLeft, CGRectGetMaxY(_title.frame), textWidth, artistHeight);
+    CGFloat controlsHeight = kControlSide;
+    _controls.frame = CGRectMake(linesLeft, CGRectGetMaxY(safe) - controlsHeight - 4, textWidth, controlsHeight);
+    CGFloat stageY = CGRectGetMaxY(_artist.frame) + 18;
+    CGFloat stageH = MAX(1, CGRectGetMinY(_controls.frame) - 8 - stageY);
+    _stage.frame = CGRectMake(linesLeft, stageY, CGRectGetMaxX(safe) - linesLeft, stageH);
     _lyrics.frame = _stage.bounds;
     SGRLyricsFillScreen(self.view, _field);
 }
@@ -181,6 +200,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _title.outlineColor = outline;
     _artist.outlineColor = outline;
     SGRRefreshLyricsChromeButton(_close);
+    SGRRefreshLyricsChromeButton(_more);
     SGRRefreshLyricsChromeButton(_play);
     for (UIView *view in _controls.arrangedSubviews)
         if ([view isKindOfClass:UIButton.class]) SGRRefreshLyricsChromeButton((UIButton *)view);
@@ -260,6 +280,35 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     SGRPlayerShowLandscape(NO);
 }
 
+- (void)openMore {
+    UIWindow *window = sg_window;
+    window.hidden = YES;
+    SGRPlayerTapMore();
+    [self waitForMenu:window tries:0];
+}
+
+- (void)waitForMenu:(UIWindow *)window tries:(NSInteger)tries {
+    if (!window || window != sg_window) return;
+    BOOL menuUp = NO;
+    for (UIWindow *other in window.windowScene.windows) {
+        if (other == window || other.hidden) continue;
+        if (other.rootViewController.presentedViewController) menuUp = YES;
+    }
+    if (menuUp) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self waitForMenu:window tries:tries + 1];
+        });
+        return;
+    }
+    if (tries < 8) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self waitForMenu:window tries:tries + 1];
+        });
+        return;
+    }
+    window.hidden = NO;
+}
+
 // VoiceOver's two-finger scrub.
 - (BOOL)accessibilityPerformEscape {
     [self turnBack];
@@ -286,7 +335,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // Back at a tap with the Kit's response, from where a fade out is; they go with the slow fade, as the
     // portrait player's do (PlayerLyrics.x).
     SGRAnimate(shown ? SGRMotionRespond : SGRMotionFade, ^{
-        for (UIView *view in @[self->_controls, self->_close, self->_title, self->_artist]) view.alpha = shown ? 1 : 0;
+        for (UIView *view in @[self->_controls, self->_close, self->_more, self->_title, self->_artist]) view.alpha = shown ? 1 : 0;
         self->_lyrics.extrasHidden = !shown;
     }, nil);
     if (shown) [self restartRest];
