@@ -39,6 +39,8 @@ void SGRPlayerUpdateMusicShift(UIView *player);
 CGFloat SGRPlayerMusicShift(void);
 // Title, progress and transport as one stack, with the gaps from the Apple Music player.
 void SGRPlayerPlaceStack(UIView *player);
+// Hands taps to title, progress and transport controls drawn outside the bottom stack's bounds.
+void SGRPlayerPlaceControlReach(UIView *player);
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);

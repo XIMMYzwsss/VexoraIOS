@@ -91,6 +91,56 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     return overControl;
 }
 
+// The bottom stack is only as tall as Spotify laid it out. Title, progress and transport are moved
+// with transforms, so they draw outside that stack and UIKit never hit-tests them. This band asks
+// those units directly, at the place they are drawn, and lets every other touch through.
+@interface SGRPlayerControlReach : UIView
+@property (nonatomic, weak) UIView *player;
+@end
+
+@implementation SGRPlayerControlReach
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *player = self.player;
+    if (!player.window || self.hidden || self.alpha < 0.01) return nil;
+    CGPoint inPlayer = [self convertPoint:point toView:player];
+    NSArray<NSString *> *units = @[
+        @"FooterElementsUnit",
+        @"PlaybackControlsElementsUnit",
+        @"DurationElementUnit",
+        @"InformationElementsUnit",
+    ];
+    for (NSString *name in units) {
+        __block UIView *unit = nil;
+        SGForEachView(player, ^(UIView *view) {
+            if (unit) return;
+            UIResponder *owner = view.nextResponder;
+            if (![owner isKindOfClass:UIViewController.class] || ((UIViewController *)owner).viewIfLoaded != view) return;
+            if ([NSStringFromClass(owner.class) containsString:name]) unit = view;
+        });
+        if (!unit || unit.hidden || unit.alpha < 0.05 || !unit.userInteractionEnabled) continue;
+        UIView *hit = [unit hitTest:[unit convertPoint:inPlayer fromView:player] withEvent:event];
+        if (hit && hit != unit) return hit;
+    }
+    return nil;
+}
+@end
+
+static char kControlReachKey;
+
+void SGRPlayerPlaceControlReach(UIView *player) {
+    if (!player) return;
+    SGRPlayerControlReach *reach = objc_getAssociatedObject(player, &kControlReachKey);
+    if (!reach) {
+        reach = [SGRPlayerControlReach new];
+        reach.player = player;
+        reach.backgroundColor = UIColor.clearColor;
+        objc_setAssociatedObject(player, &kControlReachKey, reach, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (reach.superview != player) [player addSubview:reach];
+    else if (player.subviews.lastObject != reach) [player bringSubviewToFront:reach];
+    if (!CGRectEqualToRect(reach.frame, player.bounds)) reach.frame = player.bounds;
+}
+
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
 - (void)handleTap {
 }

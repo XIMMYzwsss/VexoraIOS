@@ -585,7 +585,11 @@ static void setOpen(BOOL open, BOOL animated) {
             sg_titleElement.transform = CGAffineTransformIdentity;
             sg_titleElement.layer.mask = nil;
         }
-        if (sg_info.viewIfLoaded) sg_info.viewIfLoaded.transform = CGAffineTransformIdentity;
+        if (sg_host) {
+            SGRPlayerUpdateMusicShift(sg_host);
+            placeTitleRow(layoutIn(sg_host));
+            SGRPlayerPlaceStack(sg_host);
+        }
     }
     SGRPlayerMotionCoverLaidOut();
     SGLog(@"redesign player: lyrics %@", open ? @"on their own page" : @"back on the player");
@@ -617,6 +621,7 @@ static void replace(void) {
     SGHideLiquidGlassIn(host);
     SGRPlayerStripTopChrome(host);
     SGRPlayerUpdateMusicShift(host);
+    SGRPlayerPlaceControlReach(host);
     __weak UIView *weakHost = host;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *player = weakHost;

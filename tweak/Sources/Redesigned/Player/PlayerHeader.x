@@ -95,10 +95,11 @@ CGFloat SGRPlayerMusicShift(void) {
 }
 
 void SGRPlayerUpdateMusicShift(UIView *player) {
-    if (!player || SGRPlayerLyricsOpen()) {
+    if (!player) {
         sg_musicShift = 0;
         return;
     }
+    if (SGRPlayerLyricsOpen()) return;
     static char kTitleMeasureKey;
     UIView *title = SGRFindByIdentifier(player, @"now-playing-title-label", &kTitleMeasureKey);
     if (!title || title.bounds.size.height < 8 || SGRPlayerIsTransitioning()) return;
@@ -150,7 +151,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
         SGPlayerMenuWatchMoreButton(more);
         SGRPlayerMenuWatchMoreButton(more);
         more.alpha = 0;
-        more.userInteractionEnabled = YES;
+        more.userInteractionEnabled = NO;
     }
     UIView *minimize = SGRFindByIdentifier(player, @"now-playing-minimize-button", &kCloseKey);
     if (minimize) {
@@ -181,6 +182,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
                 if (value.length) SGListeningRememberContext(value);
             }
             view.alpha = 0;
+            if (topButton) view.userInteractionEnabled = NO;
             if (pill || text) view.accessibilityElementsHidden = YES;
         }
     });
@@ -193,6 +195,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
         for (UIView *child in view.subviews) {
             if (child == objc_getAssociatedObject(player, &kGrabberKey)) continue;
             child.alpha = 0;
+            child.userInteractionEnabled = NO;
         }
     });
 
@@ -215,7 +218,7 @@ static void musicHeader(UIViewController *unit) {
     // The Music app keeps ⋯ beside the title, so the header copy stays hittable only as a fallback.
     if (moreBtn) {
         moreBtn.alpha = 0;
-        moreBtn.userInteractionEnabled = YES;
+        moreBtn.userInteractionEnabled = NO;
     }
 
     UIView *named = SGRFindByIdentifier(host, @"now-playing-context*", &kContextIdKey);
