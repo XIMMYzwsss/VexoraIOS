@@ -74,7 +74,6 @@ static void replace(void);
 @class SGRPortraitLyricsController;
 static SGRPortraitLyricsController *sg_page;
 static UILabel *labelInside(UIView *root);
-static void placeLyricsMarquees(SGRLyricsLayout l);
 static SGMarqueeLabel *sg_lyricsTitleMarquee, *sg_lyricsArtistMarquee;
 
 #pragma mark - the overlay
@@ -171,6 +170,8 @@ typedef struct {
     CGFloat lift;     // how far the title row rises
     CGFloat shift;    // how far the title slides right to clear the thumbnail, 0 when it sits under it
 } SGRLyricsLayout;
+
+static void placeLyricsMarquees(SGRLyricsLayout l);
 
 // What a view's frame would be with the translation this file put on it left out.
 static CGRect untransformed(UIView *view, UIView *host) {
@@ -787,15 +788,15 @@ static NSString *labelText(UILabel *label) {
     return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
-static SGMarqueeLabel *lyricsMarquee(SGMarqueeLabel **slot, UIView *player) {
-    if (*slot) {
-        if ((*slot).superview != player) [player addSubview:*slot];
-        return *slot;
+static SGMarqueeLabel *lyricsMarquee(BOOL title, UIView *player) {
+    SGMarqueeLabel *label = title ? sg_lyricsTitleMarquee : sg_lyricsArtistMarquee;
+    if (!label) {
+        label = [SGMarqueeLabel new];
+        label.userInteractionEnabled = NO;
+        if (title) sg_lyricsTitleMarquee = label;
+        else sg_lyricsArtistMarquee = label;
     }
-    SGMarqueeLabel *label = [SGMarqueeLabel new];
-    label.userInteractionEnabled = NO;
-    [player addSubview:label];
-    *slot = label;
+    if (label.superview != player) [player addSubview:label];
     return label;
 }
 
@@ -855,8 +856,8 @@ static void placeLyricsMarquees(SGRLyricsLayout l) {
 
     UIFont *titleFont = [UIFont systemFontOfSize:MAX(title ? title.font.pointSize : 22, 22) weight:UIFontWeightBold];
     UIFont *artistFont = [UIFont systemFontOfSize:MAX(artist ? artist.font.pointSize : 17, 17) weight:UIFontWeightRegular];
-    place(lyricsMarquee(&sg_lyricsTitleMarquee, player), titleRoot ?: title, title, titleFont, UIColor.whiteColor);
-    place(lyricsMarquee(&sg_lyricsArtistMarquee, player), artistRoot ?: artist, artist, artistFont, [UIColor colorWithWhite:1 alpha:0.62]);
+    place(lyricsMarquee(YES, player), titleRoot ?: title, title, titleFont, UIColor.whiteColor);
+    place(lyricsMarquee(NO, player), artistRoot ?: artist, artist, artistFont, [UIColor colorWithWhite:1 alpha:0.62]);
     if (more) [player bringSubviewToFront:more];
 }
 
