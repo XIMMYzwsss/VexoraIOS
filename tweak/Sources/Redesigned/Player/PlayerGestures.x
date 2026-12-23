@@ -48,16 +48,23 @@ static void blockCoverTap(UIView *tilt) {
 
 static char kHideKey;
 
+static void hideInspectNow(UIView *view) {
+    if (!view) return;
+    view.hidden = YES;
+    view.alpha = 0;
+    view.userInteractionEnabled = NO;
+}
+
 static void hideInspect(UIView *view) {
-    if (!view || !view.window || objc_getAssociatedObject(view, &kHideKey)) return;
+    if (!view) return;
+    hideInspectNow(view);
+    if (!view.window || objc_getAssociatedObject(view, &kHideKey)) return;
     objc_setAssociatedObject(view, &kHideKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weakView = view;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *strong = weakView;
         if (!strong.window) return;
-        strong.hidden = YES;
-        strong.alpha = 0;
-        strong.userInteractionEnabled = NO;
+        hideInspectNow(strong);
         for (UIResponder *responder = strong; responder; responder = responder.nextResponder) {
             if (![responder respondsToSelector:@selector(dismissTiltMode)]) continue;
             [responder performSelector:@selector(dismissTiltMode)];
@@ -95,6 +102,10 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
 }
 - (void)handleTapped {
 }
+- (void)handleTapAction {
+}
+- (void)handleTapEventWithSender:(id)sender {
+}
 - (void)coverArtTapped {
 }
 - (BOOL)accessibilityActivate {
@@ -121,17 +132,38 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
 }
 %end
 
+%hook _TtC35CreativeWorkCommons_CoverArtTiltKit26CoverArtTiltHapticProvider
+- (void)triggerHaptic {
+}
+%end
+
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit20CoverArtTiltModeView
+- (void)willMoveToWindow:(UIWindow *)window {
+    if (window) hideInspectNow((UIView *)self);
+    %orig;
+}
 - (void)didMoveToWindow {
     %orig;
     hideInspect((UIView *)self);
 }
+- (void)layoutSubviews {
+    %orig;
+    hideInspectNow((UIView *)self);
+}
 %end
 
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit33CoverArtTiltFullscreenArtworkView
+- (void)willMoveToWindow:(UIWindow *)window {
+    if (window) hideInspectNow((UIView *)self);
+    %orig;
+}
 - (void)didMoveToWindow {
     %orig;
     hideInspect((UIView *)self);
+}
+- (void)layoutSubviews {
+    %orig;
+    hideInspectNow((UIView *)self);
 }
 %end
 
@@ -141,6 +173,7 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     SGRequireClasses(@[
         @"_TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView",
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView",
+        @"_TtC35CreativeWorkCommons_CoverArtTiltKit26CoverArtTiltHapticProvider",
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit20CoverArtTiltModeView",
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit33CoverArtTiltFullscreenArtworkView",
     ]);

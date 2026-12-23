@@ -78,6 +78,11 @@ static UIImage *symbol(NSString *name) {
 }
 @end
 
+void SGRPlayerMenuNoteMoreTap(UIView *button) {
+    if (button) sgr_moreButton = button;
+    sgr_moreTappedAt = CACurrentMediaTime();
+}
+
 void SGRPlayerMenuWatchMoreButton(UIView *button) {
     if (!sgr_menuOn || !button || objc_getAssociatedObject(button, &kWatchedKey)) return;
     static SGRPlayerMoreTapWatcher *watcher;
@@ -85,6 +90,11 @@ void SGRPlayerMenuWatchMoreButton(UIView *button) {
     objc_setAssociatedObject(button, &kWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if ([button isKindOfClass:UIControl.class]) {
         [(UIControl *)button addTarget:watcher action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside | UIControlEventPrimaryActionTriggered];
+    }
+    for (UIView *sub in button.subviews) {
+        if (![sub isKindOfClass:UIControl.class] || objc_getAssociatedObject(sub, &kWatchedKey)) continue;
+        objc_setAssociatedObject(sub, &kWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [(UIControl *)sub addTarget:watcher action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside | UIControlEventPrimaryActionTriggered];
     }
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:watcher action:@selector(tapped:)];
     tap.cancelsTouchesInView = NO;

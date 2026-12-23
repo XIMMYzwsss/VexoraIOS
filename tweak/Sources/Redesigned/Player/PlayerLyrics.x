@@ -55,7 +55,7 @@ static const CGFloat kLivingHeight = 200;
 // The lines on their own: the controls under them fade after this long without a touch.
 static const NSTimeInterval kRest = 4;
 
-static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey, kTitleMoreKey;
+static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey, kTitleMoreKey, kHideKey;
 static BOOL sg_open;
 static BOOL sg_moving;                      // the transition is in flight, so no layout pass may re-place it
 static __weak UIView *sg_host;              // SPTNowPlayingView
@@ -649,7 +649,34 @@ static UILabel *labelInside(UIView *root) {
     return found;
 }
 
+static BOOL hideSongControl(UIView *view) {
+    NSString *name = NSStringFromClass(view.class);
+    NSString *ident = view.accessibilityIdentifier ?: @"";
+    NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+    return [name containsString:@"HideButton"] || [ident containsString:@"HideButton"]
+        || [label containsString:@"hide song"] || [label containsString:@"don't play"]
+        || [label containsString:@"do not play"] || [label isEqualToString:@"hide"];
+}
+
+static UIView *hideSongButtonIn(UIView *host) {
+    UIView *cached = SGRFindByIdentifier(host, @"HideButtonNowPlaying", &kHideKey);
+    if (cached) return cached;
+    __block UIView *found = nil;
+    SGForEachView(host, ^(UIView *view) {
+        if (!found && hideSongControl(view)) found = view;
+    });
+    return found;
+}
+
+static UIView *arrangedAround(UIView *view, UIView *host) {
+    for (UIView *cursor = view; cursor && cursor != host; cursor = cursor.superview) {
+        if ([cursor.superview isKindOfClass:UIStackView.class]) return cursor;
+    }
+    return view;
+}
+
 static BOOL addLikeControl(UIView *view) {
+    if (hideSongControl(view)) return NO;
     NSString *name = NSStringFromClass(view.class).lowercaseString;
     NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
     NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
@@ -715,10 +742,34 @@ static void musicTitleRow(UIView *host) {
     more.userInteractionEnabled = YES;
     [host bringSubviewToFront:more];
 
-    // With the add button gone, the title can run up to the ⋯ the way the Music app's does.
+    UIView *hide = hideSongButtonIn(host);
+    CGFloat titleRight = CGRectGetMinX(more.frame) - 8;
+    if (hide && hide.bounds.size.width > 8 && hide.bounds.size.height > 8) {
+        hide.hidden = NO;
+        hide.alpha = 1;
+        hide.userInteractionEnabled = YES;
+        hide.accessibilityElementsHidden = NO;
+        UIView *holder = arrangedAround(hide, host);
+        if (holder == sg_titleElement) holder = hide;
+        holder.hidden = NO;
+        holder.alpha = 1;
+        holder.userInteractionEnabled = YES;
+        CGFloat hideX = CGRectGetMinX(more.frame) - 8 - hide.bounds.size.width / 2;
+        CGPoint inHolder = [hide convertPoint:CGPointMake(CGRectGetMidX(hide.bounds), CGRectGetMidY(hide.bounds)) toView:holder];
+        CGPoint untransformed = CGPointMake(holder.center.x + inHolder.x - CGRectGetMidX(holder.bounds),
+                                            holder.center.y + inHolder.y - CGRectGetMidY(holder.bounds));
+        CGPoint hideNow = holder.superview ? [holder.superview convertPoint:untransformed toView:host] : untransformed;
+        CGAffineTransform move = CGAffineTransformMakeTranslation(round(hideX - hideNow.x), round(midY - hideNow.y));
+        if (!CGAffineTransformEqualToTransform(holder.transform, move)) holder.transform = move;
+        [host bringSubviewToFront:holder];
+        [host bringSubviewToFront:more];
+        titleRight = hideX - hide.bounds.size.width / 2 - 8;
+    }
+
+    // With the add button gone, the title can run up to the ⋯, or to the hide button when that is showing.
     if (sg_titleElement) {
         CGRect frame = sg_titleElement.frame;
-        CGFloat right = [host convertPoint:CGPointMake(CGRectGetMinX(more.frame) - 8, 0) toView:sg_titleElement.superview].x;
+        CGFloat right = [host convertPoint:CGPointMake(titleRight, 0) toView:sg_titleElement.superview].x;
         CGFloat width = MAX(frame.size.width, right - CGRectGetMinX(frame));
         if (width > frame.size.width + 1) {
             frame.size.width = width;
@@ -746,6 +797,9 @@ static void musicTitleRow(UIView *host) {
         dispatch_once(&once, ^{ SGLog(@"redesign player: the title rides on %@ %@", NSStringFromClass(element.class), NSStringFromCGRect(element.frame)); });
     }
     musicTitleRow(host);
+    UIView *player = host;
+    while (player.superview && player.bounds.size.height < 600) player = player.superview;
+    if (player.bounds.size.height >= 600) SGRPlayerUpdateMusicShift(player);
     replace();
 }
 %end

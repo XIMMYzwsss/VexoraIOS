@@ -44,19 +44,17 @@ static UIControl *controlIn(UIView *view) {
 
 void SGRPlayerTapMore(void) {
     UIView *more = sg_moreButton;
+    if (more && !more.window) more = nil;
+    if (more && sg_morePlayer && more != sg_morePlayer && ![more isDescendantOfView:sg_morePlayer]) more = nil;
     if (!more && sg_morePlayer) more = findMore(sg_morePlayer);
-    if (!more) {
-        UIView *player = sg_morePlayer;
-        if (player) more = findMore(player);
+    if (more) {
+        sg_moreButton = more;
+        SGPlayerMenuWatchMoreButton(more);
+        SGRPlayerMenuWatchMoreButton(more);
     }
-    if (more) sg_moreButton = more;
     if (!more) return;
-    UIControl *control = controlIn(more);
-    if (control) {
-        [control sendActionsForControlEvents:UIControlEventTouchUpInside];
-        return;
-    }
-    [more accessibilityActivate];
+    SGRPlayerMenuNoteMoreTap(more);
+    SGRActivate(more);
 }
 
 static NSString *visibleText(UILabel *label) {
@@ -112,17 +110,27 @@ void SGRPlayerUpdateMusicShift(UIView *player) {
     }
     static char kTitleMeasureKey;
     UIView *title = SGRFindByIdentifier(player, @"now-playing-title-label", &kTitleMeasureKey);
-    if (!title) return;
+    if (!title || title.bounds.size.height < 8 || SGRPlayerIsTransitioning()) return;
     CGRect drawn = [title convertRect:title.bounds toView:player];
-    // The last shift is already in the drawn frame, so take it back out before measuring.
-    CGFloat currentTop = CGRectGetMinY(drawn) - sg_musicShift;
+    if (CGRectGetMinY(drawn) < 40) return;
+    // Take out the shift already on the title unit, not the last value we meant to apply.
+    CGFloat applied = 0;
+    for (UIView *view = title; view; view = view.superview) {
+        UIResponder *owner = view.nextResponder;
+        if (![owner isKindOfClass:UIViewController.class] || ((UIViewController *)owner).viewIfLoaded != view) continue;
+        if (![NSStringFromClass(owner.class) containsString:@"InformationElementsUnit"]) continue;
+        applied = view.transform.ty;
+        break;
+    }
+    CGFloat currentTop = CGRectGetMinY(drawn) - applied;
     CGFloat target = player.bounds.size.height * 0.555;
     if (SGRPlayerSquareCoverShown()) {
         CGRect cover = SGRPlayerCoverFrameIn(player);
-        if (!CGRectIsNull(cover) && cover.size.height > 80) target = CGRectGetMaxY(cover) + 18;
+        if (CGRectIsNull(cover) || cover.size.height < 80) return;
+        target = CGRectGetMaxY(cover) + 18;
     }
     CGFloat shift = round(target - currentTop);
-    if (shift > 8) shift = 0;
+    if (shift > 40) shift = 40;
     if (shift < -150) shift = -150;
     sg_musicShift = shift;
 }
@@ -135,7 +143,8 @@ static UIView *findMore(UIView *root) {
         if (found || [NSStringFromClass(view.class) containsString:@"SGRGlyphButton"]) return;
         NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
         NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
-        if ([ident containsString:@"context menu"] || [label isEqualToString:@"more"] || [label containsString:@"context menu"]
+        if ([ident containsString:@"context menu"] || [ident containsString:@"contextmenu"]
+            || [label isEqualToString:@"more"] || [label containsString:@"context menu"]
             || [label containsString:@"more options"]) found = view;
     });
     return found;

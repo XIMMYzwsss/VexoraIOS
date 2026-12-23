@@ -387,17 +387,20 @@ static void seekTo(UISlider *slider, CGFloat share) {
 @end
 
 static UIImage *progressTrack(UIColor *color, CGFloat height) {
-    CGFloat side = height;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)];
+    // A square cap leaves no stretchable middle, which cut a notch out of the fill's start.
+    CGFloat width = height * 3;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(width, height)];
     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [color setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, side, side) cornerRadius:side / 2] fill];
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, width, height) cornerRadius:height / 2] fill];
     }];
-    return [image resizableImageWithCapInsets:UIEdgeInsetsMake(0, side / 2, 0, side / 2)];
+    CGFloat cap = height / 2 + 1;
+    return [image resizableImageWithCapInsets:UIEdgeInsetsMake(0, cap, 0, cap) resizingMode:UIImageResizingModeStretch];
 }
 
 static void styleProgress(UISlider *slider) {
     if (![slider isKindOfClass:UISlider.class]) return;
+    slider.clipsToBounds = NO;
     [slider setMinimumTrackImage:progressTrack(UIColor.whiteColor, 5) forState:UIControlStateNormal];
     [slider setMaximumTrackImage:progressTrack([UIColor colorWithWhite:1 alpha:0.28], 5) forState:UIControlStateNormal];
     slider.minimumTrackTintColor = UIColor.whiteColor;

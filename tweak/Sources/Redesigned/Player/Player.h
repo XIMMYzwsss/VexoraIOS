@@ -31,6 +31,7 @@ void SGRPlayerApplyBackgroundToField(SGRArtworkField *field, SGRPlayerBackground
 #pragma mark - the ⋯ menu (PlayerMenu.x)
 
 void SGRPlayerMenuWatchMoreButton(UIView *button);
+void SGRPlayerMenuNoteMoreTap(UIView *button);
 void SGRPlayerTapMore(void);
 void SGRPlayerPlaceGrabber(UIView *player);
 void SGRPlayerStripTopChrome(UIView *player);
