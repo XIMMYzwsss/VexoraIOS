@@ -38,6 +38,35 @@ UIView *SGRPlayerSpotifyMore(UIView *player) {
     return findMore(player);
 }
 
+// The title-row copy never opened the menu: it was a stand-in that tried to fire Spotify's hidden
+// button, and the title view and the lyrics overlay sat on top of that stand-in. Spotify's own
+// button works, so it is moved beside the title and left as the control the finger actually hits.
+void SGRPlayerPlaceMoreBesideTitle(UIView *player) {
+    if (!player) return;
+    UIView *more = SGRPlayerSpotifyMore(player);
+    if (!more) return;
+    sg_moreButton = more;
+    showSpotifyMore(more);
+    UIView *holder = more;
+    for (UIView *view = more; view && view != player; view = view.superview) {
+        view.clipsToBounds = NO;
+        view.hidden = NO;
+        view.userInteractionEnabled = YES;
+        if ([view.superview isKindOfClass:UIStackView.class]) holder = view;
+    }
+    static char kTitleKey;
+    UIView *title = SGRFindByIdentifier(player, @"now-playing-title-label", &kTitleKey);
+    CGFloat midY = title && title.bounds.size.height > 8
+        ? CGRectGetMidY([title convertRect:title.bounds toView:player])
+        : player.bounds.size.height * 0.62;
+    CGPoint target = CGPointMake(player.bounds.size.width - 28, midY);
+    CGPoint drawn = [more convertPoint:CGPointMake(CGRectGetMidX(more.bounds), CGRectGetMidY(more.bounds)) toView:player];
+    drawn.x -= holder.transform.tx;
+    drawn.y -= holder.transform.ty;
+    CGAffineTransform move = CGAffineTransformMakeTranslation(round(target.x - drawn.x), round(target.y - drawn.y));
+    if (!CGAffineTransformEqualToTransform(holder.transform, move)) holder.transform = move;
+}
+
 static void watchMore(UIViewController *unit) {
     UIView *host = unit.viewIfLoaded;
     if (!host) return;
@@ -293,6 +322,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
     });
 
     SGRPlayerPlaceGrabber(player);
+    SGRPlayerPlaceMoreBesideTitle(player);
 }
 
 static void musicHeader(UIViewController *unit) {

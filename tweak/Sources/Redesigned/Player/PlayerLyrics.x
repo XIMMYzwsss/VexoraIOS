@@ -266,12 +266,13 @@ static void placeTitleRow(SGRLyricsLayout l) {
     CGFloat room = CGFLOAT_MAX;
     if (sg_open) room = trailingEdgeIn(info) - kTitleGap - (CGRectGetMinX(untransformed(title, info)) + shift);
     UIView *more = SGRPlayerSpotifyMore(sg_host);
-    if (sg_open && more && !more.hidden && more.alpha > 0.05) {
+    if (more && !more.hidden && more.alpha > 0.05) {
         CGFloat visibleLeft = CGRectGetMinX(untransformed(title, info)) + shift;
-        room = MIN(room, CGRectGetMinX(SGFrameIn(more, info)) - kTitleGap - visibleLeft);
+        room = MIN(room, CGRectGetMinX([more convertRect:more.bounds toView:info]) - kTitleGap - visibleLeft);
     }
     clipTitle(title, room);
     placeLyricsMarquees(l);
+    if (sg_host) SGRPlayerPlaceMoreBesideTitle(sg_host);
 }
 
 #pragma mark - opening and closing
@@ -915,13 +916,19 @@ static void musicTitleRow(UIView *host) {
     UIView *player = host;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
     if (player.bounds.size.height < 600) player = host;
-    if (more.superview != player) [player addSubview:more];
-    more.hidden = YES;
-    more.alpha = 0;
-    more.userInteractionEnabled = NO;
+    if (more.superview) {
+        more.hidden = YES;
+        more.alpha = 0;
+        more.userInteractionEnabled = NO;
+    }
+    SGRPlayerPlaceMoreBesideTitle(player);
 
+    UIView *spotifyMore = SGRPlayerSpotifyMore(player);
     UIView *hide = hideSongButtonIn(host);
     CGFloat titleRight = player.bounds.size.width - 16;
+    if (spotifyMore && !spotifyMore.hidden && spotifyMore.alpha > 0.05) {
+        titleRight = CGRectGetMinX([spotifyMore convertRect:spotifyMore.bounds toView:player]) - 8;
+    }
     CGFloat midY = sg_titleElement ? CGRectGetMidY([sg_titleElement convertRect:sg_titleElement.bounds toView:player]) : CGRectGetMidY(player.bounds);
     if (hide && hide.bounds.size.width > 8 && hide.bounds.size.height > 8) {
         hide.hidden = NO;

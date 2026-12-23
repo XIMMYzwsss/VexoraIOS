@@ -36,6 +36,7 @@ void SGRPlayerTapMore(void);
 BOOL SGRPlayerMoreIsOpening(void);
 UIView *SGRPlayerMoreGlyph(UIView *player);
 UIView *SGRPlayerSpotifyMore(UIView *player);
+void SGRPlayerPlaceMoreBesideTitle(UIView *player);
 void SGRPlayerFadeDeviceName(BOOL faded);
 UIView *SGRPlayerDeviceNameLabel(void);
 void SGRPlayerPlaceGrabber(UIView *player);

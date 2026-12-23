@@ -494,86 +494,81 @@ static SGRPlayerMenuItem *itemFor(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotify
     return item;
 }
 
-static SGRPlayerMenuItem *speedAndPitchItem(void) {
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Speed, pitch and reverb" image:symbol(@"slider.horizontal.3") action:nil];
-    item.key = @"spotifyglass.speedPitch";
-    item.subtitle = SGSpeedPitchSummary();
-    item.makeExpansion = ^UIView *{ return SGSpeedPitchPanelMake(); };
-    item.expansionHeight = SGSpeedPitchPanelHeight();
-    return item;
+// The Music app's menu, in its order: Add, Favorite, Share, then the rows under them.
+// Anything Spotify adds that is not one of those stays out.
+static NSInteger appleMenuRank(NSString *title) {
+    NSString *text = title.lowercaseString ?: @"";
+    if ([text containsString:@"queue"] || [text containsString:@"exclude"] || [text containsString:@"taste"]
+        || [text containsString:@"remove"] || [text containsString:@"download"] || [text containsString:@"sleep"]
+        || [text containsString:@"report"] || [text containsString:@"hide"] || [text containsString:@"speed"]
+        || [text containsString:@"pitch"] || [text containsString:@"canvas"]) return -1;
+    if ([text containsString:@"lyric"]) return 8;
+    if ([text containsString:@"credit"]) return 7;
+    if ([text containsString:@"artist"]) return 6;
+    if ([text containsString:@"album"]) return 5;
+    if ([text containsString:@"station"] || [text containsString:@"radio"]) return 4;
+    if ([text containsString:@"playlist"]) return 3;
+    if ([text isEqualToString:@"share"] || ([text hasPrefix:@"share"] && ![text containsString:@"lyric"])) return 2;
+    if ([text containsString:@"favorite"] || [text containsString:@"favourite"] || [text containsString:@"like"]
+        || [text containsString:@"library"] || [text isEqualToString:@"save"]) return 1;
+    if ([text isEqualToString:@"add"] || [text hasPrefix:@"add "]) return 0;
+    return -1;
 }
 
-static SGRPlayerMenuItem *canvasLyricsItem(SGRPlayerMenuTakeover *takeover) {
-    __weak SGRPlayerMenuTakeover *weak = takeover;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Canvas Lyrics" image:symbol(@"star") action:^{
-        BOOL enabled = !SGLockScreenCanvasLyricsEnabled();
-        SGLockScreenCanvasLyricsSetEnabled(enabled);
-        [weak.card setSubtitle:enabled ? @"On" : @"Off" forKey:@"spotifyglass.canvasLyrics"];
-    }];
-    item.key = @"spotifyglass.canvasLyrics";
-    item.subtitle = SGLockScreenCanvasLyricsEnabled() ? @"On" : @"Off";
-    return item;
-}
-
-static SGRPlayerMenuItem *backgroundStyleItem(SGRPlayerMenuTakeover *takeover) {
-    NSArray<NSString *> *names = SGRPlayerBackgroundNames();
-    SGRPlayerBackgroundKind current = SGRPlayerBackground();
-    __weak SGRPlayerMenuTakeover *weak = takeover;
-    SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"Background Style"
-                                                         image:symbol(@"circle.lefthalf.filled") action:nil];
-    item.key = @"spotifyglass.playerBackground";
-    item.subtitle = names[(NSUInteger)current];
-    NSMutableArray<SGRPlayerMenuItem *> *choices = [NSMutableArray arrayWithCapacity:names.count];
-    for (NSUInteger index = 0; index < names.count; index++) {
-        SGRPlayerBackgroundKind kind = (SGRPlayerBackgroundKind)index;
-        SGRPlayerMenuItem *choice = [SGRPlayerMenuItem itemWithTitle:names[index] image:nil action:^{
-            SGRPlayerMenuSetBackground(kind);
-            [weak.card setSubtitle:SGRPlayerBackgroundNames()[(NSUInteger)kind] forKey:@"spotifyglass.playerBackground"];
-        }];
-        choice.key = [NSString stringWithFormat:@"spotifyglass.playerBackground.%lu", (unsigned long)index];
-        [choices addObject:choice];
+static NSString *appleMenuTitle(NSInteger rank, NSString *original) {
+    switch (rank) {
+        case 0: return @"Add";
+        case 1: return @"Favorite";
+        case 2: return @"Share";
+        case 3: return @"Add to Playlist";
+        case 4: return @"Create Station";
+        case 5: return @"Go to Album";
+        case 6: return @"Go to Artist";
+        case 7: return @"View Credits";
+        case 8: return @"Share Lyrics";
+        default: return original;
     }
-    item.children = choices;
-    return item;
+}
+
+static NSString *appleMenuSymbol(NSInteger rank) {
+    switch (rank) {
+        case 0: return @"plus";
+        case 1: return @"star";
+        case 2: return @"square.and.arrow.up";
+        case 3: return @"text.badge.plus";
+        case 4: return @"dot.radiowaves.left.and.right";
+        case 5: return @"music.note";
+        case 6: return @"mic";
+        case 7: return @"info.circle";
+        case 8: return @"quote.bubble";
+        default: return nil;
+    }
+}
+
+static NSArray<SGRPlayerMenuItem *> *sortedItems(NSArray<NSArray *> *pairs) {
+    NSArray<NSArray *> *ordered = [pairs sortedArrayUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+        return [a[0] compare:b[0]];
+    }];
+    NSMutableArray<SGRPlayerMenuItem *> *items = [NSMutableArray arrayWithCapacity:ordered.count];
+    for (NSArray *pair in ordered) [items addObject:pair[1]];
+    return items;
 }
 
 static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NSArray<SGRPlayerMenuSpotifyRow *> *rows) {
-    NSMutableArray<SGRPlayerMenuItem *> *tiles = [NSMutableArray array], *main = [NSMutableArray array],
-                                  *feedback = [NSMutableArray array], *more = [NSMutableArray array],
-                                  *destructive = [NSMutableArray array];
+    NSMutableArray<NSArray *> *tiles = [NSMutableArray array], *main = [NSMutableArray array];
     for (SGRPlayerMenuSpotifyRow *row in rows) {
-        const SGRPlayerMenuKnownRow *known = knownRow(row.identifier);
-        SGRPlayerMenuItem *item = itemFor(t, row, known);
-        switch (known ? known->place : SGRPlaceMore) {
-            case SGRPlaceTile: [tiles addObject:item]; break;
-            case SGRPlaceMain: [main addObject:item]; break;
-            case SGRPlaceFeedback: [feedback addObject:item]; break;
-            case SGRPlaceDestructive: [destructive addObject:item]; break;
-            case SGRPlaceMore: [more addObject:item]; break;
-        }
+        NSInteger rank = appleMenuRank(row.title);
+        if (rank < 0) continue;
+        SGRPlayerMenuItem *item = itemFor(t, row, NULL);
+        item.title = appleMenuTitle(rank, row.title);
+        item.image = symbol(appleMenuSymbol(rank)) ?: row.image;
+        [(rank < 3 ? tiles : main) addObject:@[@(rank), item]];
     }
-    // Tiles in the Music app's order, Share last.
-    [tiles sortUsingComparator:^NSComparisonResult(SGRPlayerMenuItem *a, SGRPlayerMenuItem *b) {
-        return knownRow(a.key) < knownRow(b.key) ? NSOrderedAscending : NSOrderedDescending;
-    }];
-    // More than three tiles never happens with kKnown as it is; the rest would be rows.
-    while (tiles.count > 3) {
-        [main insertObject:tiles.lastObject atIndex:0];
-        [tiles removeLastObject];
-    }
-    [main addObject:speedAndPitchItem()];
-    [main addObject:canvasLyricsItem(t)];
-    [main addObject:backgroundStyleItem(t)];
-    if (more.count == 1) {
-        [feedback addObject:more.firstObject];
-    } else if (more.count) {
-        SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:@"More" image:symbol(@"ellipsis.circle") action:nil];
-        item.key = @"spotifyglass.more";
-        item.children = more;
-        [feedback addObject:item];
-    }
-    return @[[SGRPlayerMenuSection sectionWithItems:tiles tiles:YES], [SGRPlayerMenuSection sectionWithItems:main tiles:NO],
-             [SGRPlayerMenuSection sectionWithItems:feedback tiles:NO], [SGRPlayerMenuSection sectionWithItems:destructive tiles:NO]];
+    NSMutableArray<SGRPlayerMenuSection *> *sections = [NSMutableArray array];
+    NSArray<SGRPlayerMenuItem *> *tileItems = sortedItems(tiles), *mainItems = sortedItems(main);
+    if (tileItems.count) [sections addObject:[SGRPlayerMenuSection sectionWithItems:tileItems tiles:YES]];
+    if (mainItems.count) [sections addObject:[SGRPlayerMenuSection sectionWithItems:mainItems tiles:NO]];
+    return sections;
 }
 
 #pragma mark firing a row
