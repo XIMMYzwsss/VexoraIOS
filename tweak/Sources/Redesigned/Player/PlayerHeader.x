@@ -9,20 +9,32 @@
 #import "Player.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 
-static char kCloseKey, kMoreKey, kGrabberKey, kContextIdKey;
+static char kCloseKey, kMoreKey, kGrabberKey, kContextIdKey, kMoreGlyphKey;
 static __weak UIView *sg_moreButton;
 static __weak UIView *sg_morePlayer;
 static CGFloat sg_musicShift;
+static BOOL sg_openingMore;
+
+static UIView *findMore(UIView *root);
+
+static void hideSpotifyMore(UIView *more) {
+    if (!more || sg_openingMore) return;
+    more.alpha = 0;
+    more.userInteractionEnabled = NO;
+}
 
 static void watchMore(UIViewController *unit) {
     UIView *host = unit.viewIfLoaded;
     if (!host) return;
-    UIView *more = SGRFindByIdentifier(host, @"Context menu", &kMoreKey);
+    UIView *player = host;
+    while (player.superview && player.bounds.size.height < player.superview.bounds.size.height - 1) player = player.superview;
+    UIView *more = findMore(player.window ? player : host);
+    if (!more) more = findMore(host);
     if (!more) {
         static BOOL logged;
         if (!logged) {
             logged = YES;
-            SGLog(@"redesign player: Context menu not found in %@, left as Spotify's", NSStringFromClass(host.class));
+            SGLog(@"redesign player: more button not found in %@, left as Spotify's", NSStringFromClass(host.class));
         }
         return;
     }
@@ -31,27 +43,20 @@ static void watchMore(UIViewController *unit) {
     SGRPlayerMenuWatchMoreButton(more);
 }
 
-static UIView *findMore(UIView *root);
+BOOL SGRPlayerMoreIsOpening(void) {
+    return sg_openingMore;
+}
 
-void SGRPlayerTapMore(void) {
-    UIView *more = sg_moreButton;
-    if (more && !more.window) more = nil;
-    if (more && sg_morePlayer && more != sg_morePlayer && ![more isDescendantOfView:sg_morePlayer]) more = nil;
-    if (!more && sg_morePlayer) more = findMore(sg_morePlayer);
-    if (more) {
-        sg_moreButton = more;
-        SGPlayerMenuWatchMoreButton(more);
-        SGRPlayerMenuWatchMoreButton(more);
+UIView *SGRPlayerMoreGlyph(UIView *player) {
+    if (!player) return nil;
+    for (UIView *view in player.subviews) {
+        if ([view isKindOfClass:NSClassFromString(@"SGRGlyphButton")] && [view.accessibilityLabel isEqualToString:@"More"]) return view;
     }
+    return objc_getAssociatedObject(player, &kMoreGlyphKey);
+}
+
+static void fireSpotifyMore(UIView *more) {
     if (!more) return;
-    for (UIView *walk = more; walk; walk = walk.superview) {
-        walk.hidden = NO;
-        walk.userInteractionEnabled = YES;
-        if (walk.alpha < 0.05) walk.alpha = 1;
-    }
-    more.userInteractionEnabled = YES;
-    more.hidden = NO;
-    SGRPlayerMenuNoteMoreTap(more);
     __block UIControl *control = [more isKindOfClass:UIControl.class] ? (UIControl *)more : nil;
     if (!control) {
         SGForEachView(more, ^(UIView *view) {
@@ -62,13 +67,39 @@ void SGRPlayerTapMore(void) {
         control.enabled = YES;
         control.userInteractionEnabled = YES;
         if (!SGRFire(control)) [control accessibilityActivate];
-    } else {
+    } else if (![more accessibilityActivate]) {
         SGRActivate(more);
-        [more accessibilityActivate];
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        more.alpha = 0;
-        more.userInteractionEnabled = NO;
+}
+
+void SGRPlayerTapMore(void) {
+    UIView *more = sg_moreButton;
+    if (more && !more.window) more = nil;
+    if (more && sg_morePlayer && more != sg_morePlayer && ![more isDescendantOfView:sg_morePlayer]) more = nil;
+    if (!more && sg_morePlayer) more = findMore(sg_morePlayer);
+    if (!more && sg_morePlayer.window) more = findMore(sg_morePlayer.window);
+    if (more) {
+        sg_moreButton = more;
+        SGPlayerMenuWatchMoreButton(more);
+        SGRPlayerMenuWatchMoreButton(more);
+    }
+    if (!more) {
+        SGLog(@"redesign player: ⋯ tapped, Spotify more button missing");
+        return;
+    }
+    sg_openingMore = YES;
+    for (UIView *walk = more; walk; walk = walk.superview) {
+        walk.hidden = NO;
+        walk.userInteractionEnabled = YES;
+    }
+    more.userInteractionEnabled = YES;
+    more.hidden = NO;
+    more.alpha = 1;
+    SGRPlayerMenuNoteMoreTap(more);
+    fireSpotifyMore(more);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        sg_openingMore = NO;
+        hideSpotifyMore(more);
     });
 }
 
@@ -152,14 +183,19 @@ void SGRPlayerUpdateMusicShift(UIView *player) {
 }
 
 static UIView *findMore(UIView *root) {
-    UIView *more = SGRFindByIdentifier(root, @"Context menu", &kMoreKey);
+    if (!root) return nil;
+    UIView *more = SGRFindByIdentifier(root, @"Components.UI.ContextMenuButtonNowPlayingView", &kMoreKey);
+    if (!more) more = SGRFindByIdentifier(root, @"Context menu", &kMoreKey);
     if (more) return more;
     __block UIView *found = nil;
     SGForEachView(root, ^(UIView *view) {
         if (found || [NSStringFromClass(view.class) containsString:@"SGRGlyphButton"]) return;
+        NSString *name = NSStringFromClass(view.class);
         NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
         NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
-        if ([ident containsString:@"context menu"] || [ident containsString:@"contextmenu"]
+        if ([name containsString:@"ContextMenuButtonNowPlaying"]
+            || [ident containsString:@"contextmenubuttonnowplaying"]
+            || [ident containsString:@"context menu"] || [ident containsString:@"contextmenu"]
             || [label isEqualToString:@"more"] || [label containsString:@"context menu"]
             || [label containsString:@"more options"]) found = view;
     });
@@ -174,8 +210,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
         sg_moreButton = more;
         SGPlayerMenuWatchMoreButton(more);
         SGRPlayerMenuWatchMoreButton(more);
-        more.alpha = 0;
-        more.userInteractionEnabled = NO;
+        hideSpotifyMore(more);
     }
     UIView *minimize = SGRFindByIdentifier(player, @"now-playing-minimize-button", &kCloseKey);
     if (minimize) {
@@ -200,8 +235,9 @@ void SGRPlayerStripTopChrome(UIView *player) {
         }
         if (inTitle) return;
         if ([ident hasPrefix:@"now-playing-context"] || [ident isEqualToString:@"Context menu"]
+            || [ident containsString:@"ContextMenuButtonNowPlaying"]
             || [ident isEqualToString:@"now-playing-minimize-button"]) {
-            view.alpha = 0;
+            if (!sg_openingMore) view.alpha = 0;
             return;
         }
         CGRect frame = [view convertRect:view.bounds toView:player];
@@ -230,6 +266,7 @@ void SGRPlayerStripTopChrome(UIView *player) {
         if (![NSStringFromClass(owner.class) containsString:@"HeaderElementsUnit"]) return;
         for (UIView *child in view.subviews) {
             if (child == objc_getAssociatedObject(player, &kGrabberKey)) continue;
+            if (sg_openingMore && (child == sg_moreButton || [sg_moreButton isDescendantOfView:child])) continue;
             child.alpha = 0;
             child.userInteractionEnabled = NO;
         }
@@ -250,12 +287,9 @@ static void musicHeader(UIViewController *unit) {
         minBtn.accessibilityElementsHidden = NO;
     }
 
-    UIView *moreBtn = SGRFindByIdentifier(host, @"Context menu", &kMoreKey);
+    UIView *moreBtn = findMore(host);
     // The Music app keeps ⋯ beside the title, so the header copy stays hittable only as a fallback.
-    if (moreBtn) {
-        moreBtn.alpha = 0;
-        moreBtn.userInteractionEnabled = NO;
-    }
+    if (moreBtn) hideSpotifyMore(moreBtn);
 
     UIView *named = SGRFindByIdentifier(host, @"now-playing-context*", &kContextIdKey);
     if (named) {

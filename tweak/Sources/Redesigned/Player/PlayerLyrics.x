@@ -73,6 +73,9 @@ static void restartRest(void);
 static void replace(void);
 @class SGRPortraitLyricsController;
 static SGRPortraitLyricsController *sg_page;
+static UILabel *labelInside(UIView *root);
+static void placeLyricsMarquees(SGRLyricsLayout l);
+static SGMarqueeLabel *sg_lyricsTitleMarquee, *sg_lyricsArtistMarquee;
 
 #pragma mark - the overlay
 
@@ -127,6 +130,12 @@ static SGRPortraitLyricsController *sg_page;
 // not in, so the add button and the menu that rode up with it are past Spotify's own reach. Asked here
 // directly, the row answers for where it is drawn.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *player = self.superview;
+    UIView *more = SGRPlayerMoreGlyph(player);
+    if (more && !more.hidden && more.alpha > 0.05 && more.userInteractionEnabled) {
+        CGPoint inMore = [more convertPoint:point fromView:self];
+        if ([more pointInside:inMore withEvent:event]) return more;
+    }
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit != self) return hit;
     UIView *row = SGRPlayerLyricsOpen() ? sg_info.viewIfLoaded : nil;
@@ -246,7 +255,10 @@ static void placeTitleRow(SGRLyricsLayout l) {
     CGAffineTransform rise = CGAffineTransformMakeTranslation(0, round(lift));
     if (!CGAffineTransformEqualToTransform(info.transform, rise)) info.transform = rise;
     UIView *title = sg_titleElement;
-    if (!title) return;
+    if (!title) {
+        placeLyricsMarquees(l);
+        return;
+    }
     CGAffineTransform slide = CGAffineTransformMakeTranslation(round(shift), 0);
     if (!CGAffineTransformEqualToTransform(title.transform, slide)) title.transform = slide;
     // Closed it reaches as far as Spotify meant it to; moved, only as far as the controls it moved toward.
@@ -258,6 +270,7 @@ static void placeTitleRow(SGRLyricsLayout l) {
         room = MIN(room, CGRectGetMinX(SGFrameIn(more, info)) - kTitleGap - visibleLeft);
     }
     clipTitle(title, room);
+    placeLyricsMarquees(l);
 }
 
 #pragma mark - opening and closing
@@ -361,9 +374,11 @@ static void fadeControls(BOOL faded) {
             view.alpha = 0;
             [sg_faded addObject:view];
         }
+        SGRPlayerFadeDeviceName(YES);
     } else {
         for (UIView *view in sg_faded) view.alpha = 1;
         [sg_faded removeAllObjects];
+        SGRPlayerFadeDeviceName(NO);
     }
 }
 
@@ -598,6 +613,8 @@ static void setOpen(BOOL open, BOOL animated) {
         overlay.stage.alpha = 0;
         [overlay lyrics];
         if (overlay.superview != host) [host addSubview:overlay];
+        UIView *moreGlyph = SGRPlayerMoreGlyph(host);
+        if (moreGlyph) [host bringSubviewToFront:moreGlyph];
         place(overlay, host, l);
         overlay.thumb.transform = CGAffineTransformIdentity;
         SGRPlayerCoverList().alpha = 0;
@@ -715,6 +732,10 @@ static void replace(void) {
     placeTitleRow(l);
     SGRPlayerCoverList().alpha = 0;
     sg_floating.viewIfLoaded.alpha = 0;
+    UIView *more = SGRPlayerMoreGlyph(host);
+    if (sg_lyricsTitleMarquee.superview == host) [host bringSubviewToFront:sg_lyricsTitleMarquee];
+    if (sg_lyricsArtistMarquee.superview == host) [host bringSubviewToFront:sg_lyricsArtistMarquee];
+    if (more) [host bringSubviewToFront:more];
 }
 
 #pragma mark - the units
@@ -759,6 +780,84 @@ static UILabel *labelInside(UIView *root) {
         if (!found && [view isKindOfClass:UILabel.class]) found = (UILabel *)view;
     });
     return found;
+}
+
+static NSString *labelText(UILabel *label) {
+    NSString *text = label.text.length ? label.text : label.attributedText.string;
+    return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+}
+
+static SGMarqueeLabel *lyricsMarquee(SGMarqueeLabel **slot, UIView *player) {
+    if (*slot) {
+        if ((*slot).superview != player) [player addSubview:*slot];
+        return *slot;
+    }
+    SGMarqueeLabel *label = [SGMarqueeLabel new];
+    label.userInteractionEnabled = NO;
+    [player addSubview:label];
+    *slot = label;
+    return label;
+}
+
+// Spotify's title is a marquee, but on the lyrics page the row is shifted and masked, so the label
+// still thinks it has the closed-player width and never starts scrolling. These copies sit on the
+// visible title room and scroll when the name is too long.
+static void placeLyricsMarquees(SGRLyricsLayout l) {
+    UIView *info = sg_info.viewIfLoaded;
+    UIView *player = sg_host;
+    if (!sg_open || !player || !info) {
+        sg_lyricsTitleMarquee.hidden = YES;
+        sg_lyricsArtistMarquee.hidden = YES;
+        return;
+    }
+    UIView *titleRoot = SGRFindByIdentifier(info, @"now-playing-title-label", &kTitleKey);
+    UIView *artistRoot = SGRFindByIdentifier(info, @"now-playing-subtitle-label", &kSubtitleKey);
+    UILabel *title = labelInside(titleRoot);
+    UILabel *artist = labelInside(artistRoot);
+    if (titleRoot) titleRoot.alpha = 0;
+    if (artistRoot) artistRoot.alpha = 0;
+    if (title) title.alpha = 0;
+    if (artist) artist.alpha = 0;
+
+    UIView *more = SGRPlayerMoreGlyph(player);
+    CGFloat right = more ? CGRectGetMinX([more convertRect:more.bounds toView:player]) - 8 : player.bounds.size.width - 28;
+    UIView *hide = nil;
+    for (UIView *view in player.subviews) {
+        if (view.hidden || view.alpha < 0.05) continue;
+        NSString *name = NSStringFromClass(view.class);
+        if ([name containsString:@"HideButton"]) { hide = view; break; }
+    }
+    if (!hide && info) {
+        hide = SGRFindByIdentifier(info, @"HideButtonNowPlaying", &kHideKey);
+    }
+    if (hide && hide.alpha > 0.05 && !hide.hidden) {
+        CGFloat hideLeft = CGRectGetMinX([hide convertRect:hide.bounds toView:player]);
+        if (hideLeft > 40) right = MIN(right, hideLeft - 8);
+    }
+
+    void (^place)(SGMarqueeLabel *, UIView *, UILabel *, UIFont *, UIColor *) = ^(SGMarqueeLabel *marquee, UIView *root, UILabel *label, UIFont *font, UIColor *color) {
+        if (!marquee || !root) {
+            marquee.hidden = YES;
+            return;
+        }
+        CGRect drawn = [root convertRect:root.bounds toView:player];
+        CGFloat width = MAX(40, right - CGRectGetMinX(drawn));
+        if (!marquee.font || fabs(marquee.font.pointSize - font.pointSize) > 0.5) marquee.font = font;
+        marquee.textColor = color;
+        NSString *text = labelText(label) ?: @"";
+        if (![marquee.text isEqualToString:text]) marquee.text = text;
+        CGRect frame = CGRectMake(CGRectGetMinX(drawn), CGRectGetMinY(drawn), width, MAX(CGRectGetHeight(drawn), font.lineHeight));
+        if (!CGRectEqualToRect(marquee.frame, frame)) marquee.frame = frame;
+        marquee.hidden = marquee.text.length == 0;
+        marquee.alpha = 1;
+        [player bringSubviewToFront:marquee];
+    };
+
+    UIFont *titleFont = [UIFont systemFontOfSize:MAX(title ? title.font.pointSize : 22, 22) weight:UIFontWeightBold];
+    UIFont *artistFont = [UIFont systemFontOfSize:MAX(artist ? artist.font.pointSize : 17, 17) weight:UIFontWeightRegular];
+    place(lyricsMarquee(&sg_lyricsTitleMarquee, player), titleRoot ?: title, title, titleFont, UIColor.whiteColor);
+    place(lyricsMarquee(&sg_lyricsArtistMarquee, player), artistRoot ?: artist, artist, artistFont, [UIColor colorWithWhite:1 alpha:0.62]);
+    if (more) [player bringSubviewToFront:more];
 }
 
 static BOOL hideSongControl(UIView *view) {
@@ -813,7 +912,16 @@ static void musicTitleRow(UIView *host) {
     for (UIView *shown in @[titleRoot ?: NSNull.null, artistRoot ?: NSNull.null, sg_titleElement ?: NSNull.null]) {
         if (![shown isKindOfClass:UIView.class]) continue;
         shown.hidden = NO;
-        shown.alpha = 1;
+        shown.alpha = sg_open && shown != sg_titleElement ? 0 : 1;
+    }
+    if (sg_open) {
+        if (title) title.alpha = 0;
+        if (artist) artist.alpha = 0;
+    } else {
+        if (title) title.alpha = 1;
+        if (artist) artist.alpha = 1;
+        sg_lyricsTitleMarquee.hidden = YES;
+        sg_lyricsArtistMarquee.hidden = YES;
     }
     // Restoring every child made Spotify's hidden badges and icons show as a row under the artist.
     if (sg_titleElement) {

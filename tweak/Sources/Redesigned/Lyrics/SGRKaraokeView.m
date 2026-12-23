@@ -657,13 +657,14 @@ static SGRKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGRKaraokeSt
 // Where each line starts in the stack, from the heights alone. Measuring text is safe off the main
 // thread, and a song's worth of it is kept off it: the first card of a track lays out while the
 // player is opening, and a frame that measured every line then was a frame the animation lost.
-static NSArray<NSNumber *> *topsOf(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGRKaraokeStyle *style, CGFloat gap) {
+static NSArray<NSNumber *> *topsOf(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGRKaraokeStyle *style, CGFloat gap, CGFloat *stackEnd) {
     NSMutableArray<NSNumber *> *tops = [NSMutableArray arrayWithCapacity:lines.count];
     CGFloat top = 0;
     for (SGKaraokeLine *line in lines) {
         [tops addObject:@(top)];
         top += layOut(line, width, style, -1).height + gap;
     }
+    if (stackEnd) *stackEnd = top;
     return tops;
 }
 
@@ -1211,6 +1212,7 @@ typedef struct {
     NSArray<SGKaraokeLine *> *_lines;
     // The song is placed from its lines' heights alone; views exist for the lines in and near sight.
     NSArray<NSNumber *> *_tops;   // where each line starts in the stack
+    CGFloat _stackEnd;            // where the last line ends, including the gap after it
     NSMutableDictionary<NSNumber *, SGRKaraokeLineView *> *_shown;   // the views there are, by line
     CGFloat _focusTop;            // the top of the line the stack is arranged around
     CGFloat _sightOffset, _sightFocus;   // what the views in sight were last chosen for
@@ -1470,6 +1472,7 @@ typedef struct {
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    [self alignFade];
     [self showLinesInSight];
 }
 
@@ -1713,7 +1716,7 @@ void SGRLyricsPaintBackdrop(UIView *plate) {
     [super layoutSubviews];
     if (!_compact) [self layoutFullscreenBackdrop];
     [self alignFade];
-    _scroll.contentSize = self.bounds.size;
+    if (!CGSizeEqualToSize(_scroll.contentSize, self.bounds.size)) _scroll.contentSize = self.bounds.size;
     [_credit sizeToFit];
     if (_credit.superview != _scroll) [_scroll addSubview:_credit];
     if (_creditOuter && _creditOuter.superview != _scroll) [_scroll addSubview:_creditOuter];
@@ -1722,7 +1725,13 @@ void SGRLyricsPaintBackdrop(UIView *plate) {
     if (_creditEdge) [_scroll insertSubview:_creditEdge aboveSubview:_creditOuter ?: _credit];
     NSInteger last = (NSInteger)_tops.count - 1;
     CGFloat creditY = self.bounds.size.height - _band.bottom - _credit.bounds.size.height - kCreditBottom;
-    if (last >= 0) creditY = [self topOfLine:last] + ceil(_font.lineHeight) + 18;
+    if (last >= 0) {
+        CGFloat lastHeight = ceil(_font.lineHeight);
+        if (_stackEnd > 0) lastHeight = MAX(lastHeight, _stackEnd - _lineGap - _tops[(NSUInteger)last].doubleValue);
+        SGRKaraokeLineView *lastView = _shown[@(last)];
+        if (lastView.bounds.size.height > lastHeight) lastHeight = lastView.bounds.size.height;
+        creditY = [self topOfLine:last] + lastHeight + 22;
+    }
     _credit.frame = CGRectMake(_margin, creditY, _credit.bounds.size.width, _credit.bounds.size.height);
     _creditOuter.frame = _creditEdge.frame = _credit.frame;
     CGFloat bottom = self.bounds.size.height - _band.bottom;
@@ -1775,6 +1784,7 @@ void SGRLyricsPaintBackdrop(UIView *plate) {
     for (UIView *view in _shown.allValues) [view removeFromSuperview];
     [_shown removeAllObjects];
     _tops = nil;
+    _stackEnd = 0;
     _sightArrangement = NSUIntegerMax;
     _build++;
     [self forgetSung];
@@ -1871,10 +1881,12 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     CGFloat gap = _lineGap;
     NSUInteger build = _build;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-        NSArray<NSNumber *> *tops = topsOf(lines, width, style, gap);
+        CGFloat stackEnd = 0;
+        NSArray<NSNumber *> *tops = topsOf(lines, width, style, gap, &stackEnd);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (build != self->_build) return;   // the song or the width moved on meanwhile
             self->_tops = tops;
+            self->_stackEnd = stackEnd;
             [self placeLinesAnimated:NO];
         });
     });
@@ -1915,9 +1927,11 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     CGFloat width = _builtWidth - 2 * _margin, gap = _lineGap;
     NSUInteger build = ++_build;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-        NSArray<NSNumber *> *tops = topsOf(lines, width, style, gap);
+        CGFloat stackEnd = 0;
+        NSArray<NSNumber *> *tops = topsOf(lines, width, style, gap, &stackEnd);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (build != self->_build) return;
+            self->_stackEnd = stackEnd;
             [self showStyle:style tops:tops];
         });
     });
@@ -2144,7 +2158,8 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     _sightArrangement = _arrangement;
     // Sight is measured from the lines' room, not the whole view, which can be much taller.
     CGFloat height = MAX(0, self.bounds.size.height - _band.top - _band.bottom), seen = offset + _band.top;
-    CGFloat from = seen - kSightBehind * height, to = seen + (1 + kSightAhead) * height, slack = kSightSlack * height;
+    CGFloat behind = _browsing ? 1.25 : kSightBehind, ahead = _browsing ? 1.25 : kSightAhead, slackShare = _browsing ? 0.6 : kSightSlack;
+    CGFloat from = seen - behind * height, to = seen + (1 + ahead) * height, slack = slackShare * height;
     NSMutableArray<NSNumber *> *gone = [NSMutableArray array];
     for (NSNumber *key in _shown) {
         NSInteger index = key.integerValue;
@@ -2171,9 +2186,9 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
         CGFloat da = fabs([self topOfLine:a.integerValue] - middle), db = fabs([self topOfLine:b.integerValue] - middle);
         return da < db ? NSOrderedAscending : da > db ? NSOrderedDescending : NSOrderedSame;
     }];
-    NSUInteger made = 0;
+    NSUInteger made = 0, budget = _browsing ? NSUIntegerMax : kLinesPerFrame;
     for (NSNumber *index in wanted) {
-        if (made++ == kLinesPerFrame) {
+        if (made++ == budget) {
             _sightOffset = -CGFLOAT_MAX;
             break;
         }
@@ -2218,7 +2233,9 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     [self placeBreak];
     // Room to scroll until the first line or the last one reaches the anchor.
     CGFloat lastTop = _tops.lastObject.doubleValue + (_openBreak >= 0 ? [self breakRoom] : 0);
-    _scroll.contentInset = UIEdgeInsetsMake(_focusTop, 0, MAX(0, lastTop - _focusTop) + 36, 0);
+    CGFloat lastHeight = ceil(_font.lineHeight);
+    if (_stackEnd > 0) lastHeight = MAX(lastHeight, _stackEnd - _lineGap - _tops.lastObject.doubleValue);
+    _scroll.contentInset = UIEdgeInsetsMake(_focusTop, 0, MAX(0, lastTop - _focusTop) + lastHeight + 56, 0);
     [self setNeedsLayout];
 }
 
@@ -2446,6 +2463,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     _focus = _openBreak = -1;
     _sungCount = 0;
     _tops = nil;
+    _stackEnd = 0;
     _builtWidth = 0;
     [self dropLineViews];
     [self timeLines];

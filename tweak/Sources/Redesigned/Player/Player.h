@@ -33,6 +33,10 @@ void SGRPlayerApplyBackgroundToField(SGRArtworkField *field, SGRPlayerBackground
 void SGRPlayerMenuWatchMoreButton(UIView *button);
 void SGRPlayerMenuNoteMoreTap(UIView *button);
 void SGRPlayerTapMore(void);
+BOOL SGRPlayerMoreIsOpening(void);
+UIView *SGRPlayerMoreGlyph(UIView *player);
+void SGRPlayerFadeDeviceName(BOOL faded);
+UIView *SGRPlayerDeviceNameLabel(void);
 void SGRPlayerPlaceGrabber(UIView *player);
 void SGRPlayerStripTopChrome(UIView *player);
 void SGRPlayerUpdateMusicShift(UIView *player);

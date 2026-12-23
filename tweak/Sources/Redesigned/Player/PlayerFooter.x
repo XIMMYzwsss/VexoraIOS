@@ -47,6 +47,17 @@ static const CGFloat kVolumeLift = 16;
 
 static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kReachKey, kDeviceNameKey;
 static __weak SGRGlyphButton *sg_lyricsGlyph;
+static __weak UILabel *sg_deviceName;
+static BOOL sg_deviceNameFaded;
+
+UIView *SGRPlayerDeviceNameLabel(void) {
+    return sg_deviceName;
+}
+
+void SGRPlayerFadeDeviceName(BOOL faded) {
+    sg_deviceNameFaded = faded;
+    if (sg_deviceName) sg_deviceName.alpha = faded ? 0 : 1;
+}
 
 // The view the footer's stack view arranges around `view`.
 static UIView *arrangedAround(UIView *view, UIView *host) {
@@ -406,6 +417,7 @@ static void lowerRow(UIView *row) {
         name.textColor = [UIColor colorWithWhite:1 alpha:0.72];
         objc_setAssociatedObject(host, &kDeviceNameKey, name, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    sg_deviceName = name;
     if (player && name.superview != player) [player addSubview:name];
     name.text = deviceName;
     name.hidden = deviceName.length == 0 || !glyph;
@@ -413,7 +425,7 @@ static void lowerRow(UIView *row) {
         CGRect drawn = [glyph convertRect:glyph.bounds toView:player];
         name.bounds = CGRectMake(0, 0, MIN(220, player.bounds.size.width - 48), 16);
         name.center = CGPointMake(CGRectGetMidX(drawn), CGRectGetMaxY(drawn) + 16);
-        name.alpha = host.alpha;
+        name.alpha = sg_deviceNameFaded ? 0 : host.alpha;
     }
 
     static dispatch_once_t once;
