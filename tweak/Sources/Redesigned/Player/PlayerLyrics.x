@@ -814,9 +814,20 @@ static void musicTitleRow(UIView *host) {
         if (![shown isKindOfClass:UIView.class]) continue;
         shown.hidden = NO;
         shown.alpha = 1;
-        SGForEachView(shown, ^(UIView *view) {
-            view.hidden = NO;
-            view.alpha = 1;
+    }
+    // Restoring every child made Spotify's hidden badges and icons show as a row under the artist.
+    if (sg_titleElement) {
+        SGForEachView(sg_titleElement, ^(UIView *view) {
+            if (view == titleRoot || view == artistRoot || view == title || view == artist) return;
+            if (titleRoot && [view isDescendantOfView:titleRoot]) return;
+            if (artistRoot && [view isDescendantOfView:artistRoot]) return;
+            NSString *name = NSStringFromClass(view.class);
+            BOOL icon = [view isKindOfClass:UIImageView.class] || [view isKindOfClass:UIButton.class]
+                || [name containsString:@"Icon"] || [name containsString:@"Badge"] || [name containsString:@"Explicit"];
+            if (!icon) return;
+            view.hidden = YES;
+            view.alpha = 0;
+            view.userInteractionEnabled = NO;
         });
     }
     if (title) {

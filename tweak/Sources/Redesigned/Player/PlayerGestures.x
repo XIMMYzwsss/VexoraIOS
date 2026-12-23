@@ -103,18 +103,23 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     UIView *player = self.player;
     if (!player.window || self.hidden || self.alpha < 0.01) return nil;
     CGPoint inPlayer = [self convertPoint:point toView:player];
-    __block UIView *chrome = nil;
+    __block UIView *moreHit = nil;
+    __block UIView *hideHit = nil;
     SGForEachView(player, ^(UIView *view) {
-        if (chrome || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
+        if (view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
         BOOL more = [view isKindOfClass:NSClassFromString(@"SGRGlyphButton")]
             && [view.accessibilityLabel isEqualToString:@"More"];
         NSString *name = NSStringFromClass(view.class);
         BOOL hide = [name containsString:@"HideButton"];
         if (!more && !hide) return;
         CGPoint local = [view convertPoint:inPlayer fromView:player];
-        if ([view pointInside:local withEvent:event]) chrome = [view hitTest:local withEvent:event] ?: view;
+        if (![view pointInside:local withEvent:event]) return;
+        UIView *hit = [view hitTest:local withEvent:event] ?: view;
+        if (more && !moreHit) moreHit = hit;
+        if (hide && !hideHit) hideHit = hit;
     });
-    if (chrome) return chrome;
+    if (moreHit) return moreHit;
+    if (hideHit) return hideHit;
     NSArray<NSString *> *units = @[
         @"FooterElementsUnit",
         @"PlaybackControlsElementsUnit",
@@ -151,6 +156,12 @@ void SGRPlayerPlaceControlReach(UIView *player) {
     if (reach.superview != player) [player addSubview:reach];
     else if (player.subviews.lastObject != reach) [player bringSubviewToFront:reach];
     if (!CGRectEqualToRect(reach.frame, player.bounds)) reach.frame = player.bounds;
+    for (UIView *view in player.subviews) {
+        if ([view isKindOfClass:NSClassFromString(@"SGRGlyphButton")] && [view.accessibilityLabel isEqualToString:@"More"]) {
+            [player bringSubviewToFront:view];
+            break;
+        }
+    }
 }
 
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView

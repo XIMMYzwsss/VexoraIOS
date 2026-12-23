@@ -1360,8 +1360,9 @@ typedef struct {
     if (!_creditOuter) {
         _creditOuter = [UILabel new];
         _creditEdge = [UILabel new];
-        [self insertSubview:_creditOuter belowSubview:_credit];
-        [self insertSubview:_creditEdge aboveSubview:_creditOuter];
+        [_scroll addSubview:_creditOuter];
+        [_scroll addSubview:_creditEdge];
+        [_scroll addSubview:_credit];
     }
     UIFont *font = _credit.font ?: [UIFont systemFontOfSize:12];
     UIColor *outline = SGRLyricsOutlineColor() ?: UIColor.whiteColor;
@@ -1714,13 +1715,19 @@ void SGRLyricsPaintBackdrop(UIView *plate) {
     [self alignFade];
     _scroll.contentSize = self.bounds.size;
     [_credit sizeToFit];
-    CGFloat bottom = self.bounds.size.height - _band.bottom;
-    _credit.frame = CGRectMake(_margin, bottom - _credit.bounds.size.height - kCreditBottom,
-                               _credit.bounds.size.width, _credit.bounds.size.height);
+    if (_credit.superview != _scroll) [_scroll addSubview:_credit];
+    if (_creditOuter && _creditOuter.superview != _scroll) [_scroll addSubview:_creditOuter];
+    if (_creditEdge && _creditEdge.superview != _scroll) [_scroll addSubview:_creditEdge];
+    if (_creditOuter) [_scroll insertSubview:_creditOuter belowSubview:_credit];
+    if (_creditEdge) [_scroll insertSubview:_creditEdge aboveSubview:_creditOuter ?: _credit];
+    NSInteger last = (NSInteger)_tops.count - 1;
+    CGFloat creditY = self.bounds.size.height - _band.bottom - _credit.bounds.size.height - kCreditBottom;
+    if (last >= 0) creditY = [self topOfLine:last] + ceil(_font.lineHeight) + 18;
+    _credit.frame = CGRectMake(_margin, creditY, _credit.bounds.size.width, _credit.bounds.size.height);
     _creditOuter.frame = _creditEdge.frame = _credit.frame;
+    CGFloat bottom = self.bounds.size.height - _band.bottom;
     if (_extras && !_extras.hidden) {
         _extras.frame = CGRectMake(_margin, bottom - kExtrasSide - kExtrasBottom, kExtrasSide, kExtrasSide);
-        _credit.center = CGPointMake(CGRectGetMaxX(_extras.frame) + kExtrasCreditGap + _credit.bounds.size.width / 2, _extras.center.y);
     }
     if (_lines && self.bounds.size.width != _builtWidth) [self rebuild];
 }
@@ -2211,7 +2218,8 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     [self placeBreak];
     // Room to scroll until the first line or the last one reaches the anchor.
     CGFloat lastTop = _tops.lastObject.doubleValue + (_openBreak >= 0 ? [self breakRoom] : 0);
-    _scroll.contentInset = UIEdgeInsetsMake(_focusTop, 0, MAX(0, lastTop - _focusTop), 0);
+    _scroll.contentInset = UIEdgeInsetsMake(_focusTop, 0, MAX(0, lastTop - _focusTop) + 36, 0);
+    [self setNeedsLayout];
 }
 
 // The dots, at the anchor for as long as a break is open, against the edge the line after it is on.

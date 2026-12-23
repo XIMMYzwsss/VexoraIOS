@@ -44,11 +44,30 @@ void SGRPlayerTapMore(void) {
         SGRPlayerMenuWatchMoreButton(more);
     }
     if (!more) return;
+    for (UIView *walk = more; walk; walk = walk.superview) {
+        walk.hidden = NO;
+        walk.userInteractionEnabled = YES;
+        if (walk.alpha < 0.05) walk.alpha = 1;
+    }
     more.userInteractionEnabled = YES;
     more.hidden = NO;
     SGRPlayerMenuNoteMoreTap(more);
-    SGRActivate(more);
-    dispatch_async(dispatch_get_main_queue(), ^{
+    __block UIControl *control = [more isKindOfClass:UIControl.class] ? (UIControl *)more : nil;
+    if (!control) {
+        SGForEachView(more, ^(UIView *view) {
+            if (!control && [view isKindOfClass:UIControl.class]) control = (UIControl *)view;
+        });
+    }
+    if (control) {
+        control.enabled = YES;
+        control.userInteractionEnabled = YES;
+        if (!SGRFire(control)) [control accessibilityActivate];
+    } else {
+        SGRActivate(more);
+        [more accessibilityActivate];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        more.alpha = 0;
         more.userInteractionEnabled = NO;
     });
 }
