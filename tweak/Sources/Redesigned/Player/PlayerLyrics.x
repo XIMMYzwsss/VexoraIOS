@@ -25,6 +25,7 @@
 // elements inside them, and it is undone before the player closes: the bar morphs back into a full
 // size cover, which a thumbnail would not match.
 #import <math.h>
+#import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -621,6 +622,8 @@ static void setOpen(BOOL open, BOOL animated) {
         overlay.thumb.transform = CGAffineTransformIdentity;
         SGRPlayerCoverList().alpha = 0;
         sg_floating.viewIfLoaded.alpha = 0;
+        SGRPlayerUpdateMusicShift(host);
+        SGRPlayerPlaceStack(host);
         sg_open = YES;
         SGRPlayerLyricsChanged();
         void (^arrive)(void) = ^{
@@ -710,6 +713,44 @@ void SGRPlayerToggleLyrics(void) {
 
 // A layout pass, a new track or a turn of the phone: the state is put back where it belongs without
 // animating, since the frames it is measured from have just changed.
+static CADisplayLink *sg_keep;
+
+static void keepPlayerLayout(void) {
+    UIView *host = sg_host;
+    if (!host.window || sg_moving) return;
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (host.bounds.size.height < kLivingHeight) return;
+    if (!sg_open) {
+        SGRPlayerUpdateMusicShift(host);
+        placeTitleRow(layoutIn(host));
+    } else {
+        replace();
+    }
+    SGRPlayerPlaceStack(host);
+    SGRPlayerPlaceMoreBesideTitle(host);
+    SGRPlayerPlaceControlReach(host);
+    static NSUInteger ticks;
+    if ((ticks++ % 15) == 0) SGRPlayerStripTopChrome(host);
+}
+
+@interface SGRPlayerLayoutKeeper : NSObject
+@end
+@implementation SGRPlayerLayoutKeeper
+- (void)tick:(CADisplayLink *)link {
+    (void)link;
+    keepPlayerLayout();
+}
+@end
+
+static void startKeepingLayout(void) {
+    if (sg_keep) return;
+    static SGRPlayerLayoutKeeper *keeper;
+    if (!keeper) keeper = [SGRPlayerLayoutKeeper new];
+    sg_keep = [CADisplayLink displayLinkWithTarget:keeper selector:@selector(tick:)];
+    sg_keep.preferredFramesPerSecond = 10;
+    [sg_keep addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
 static void replace(void) {
     UIView *host = sg_host;
     if (!host || sg_moving) return;   // a pass in the middle of the transition would cut it short
@@ -754,6 +795,7 @@ static void replace(void) {
         UIView *player = weakHost;
         if (player) SGRPlayerStripTopChrome(player);
     });
+    startKeepingLayout();
     if (sg_host != host) {
         sg_host = host;
         [host addGestureRecognizer:[SGRPlayerTouchWatcher new]];
@@ -994,7 +1036,6 @@ static void musicTitleRow(UIView *host) {
     %orig;
     sg_duration = (UIViewController *)self;
     UIView *duration = ((UIViewController *)self).viewIfLoaded;
-    if (duration && SGRPlayerLyricsOpen() && !CGAffineTransformIsIdentity(duration.transform)) duration.transform = CGAffineTransformIdentity;
     UIView *player = duration;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
     if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);

@@ -203,10 +203,42 @@ static UIView *unitView(UIView *view, NSString *name) {
     return nil;
 }
 
+// The closed player's progress and transport, put back while lyrics are up. Spotify lays those units
+// out again when the title lifts, and a fresh layout drops the transforms that held them in place.
+static BOOL sg_stackHeld;
+static CGAffineTransform sg_durationHold, sg_controlsHold;
+static __weak UIView *sg_durationUnit, *sg_controlsUnit;
+
+static void holdStack(UIView *duration, UIView *controls) {
+    if (duration) {
+        sg_durationUnit = duration;
+        sg_durationHold = duration.transform;
+    }
+    if (controls) {
+        sg_controlsUnit = controls;
+        sg_controlsHold = controls.transform;
+    }
+    sg_stackHeld = duration || controls || sg_stackHeld;
+}
+
+static void restoreStack(void) {
+    if (!sg_stackHeld) return;
+    if (sg_durationUnit && !CGAffineTransformEqualToTransform(sg_durationUnit.transform, sg_durationHold)) {
+        sg_durationUnit.transform = sg_durationHold;
+    }
+    if (sg_controlsUnit && !CGAffineTransformEqualToTransform(sg_controlsUnit.transform, sg_controlsHold)) {
+        sg_controlsUnit.transform = sg_controlsHold;
+    }
+}
+
 // Apple Music, measured on the reference shot: the bar sits about 34pt under the artist, and the
 // transport's middle about 86pt under the bar. The title keeps its own Music shift.
 void SGRPlayerPlaceStack(UIView *player) {
-    if (!player || SGRPlayerLyricsOpen() || player.bounds.size.height < 600 || SGRPlayerIsTransitioning()) return;
+    if (!player || player.bounds.size.height < 600 || SGRPlayerIsTransitioning()) return;
+    if (SGRPlayerLyricsOpen()) {
+        restoreStack();
+        return;
+    }
     static char kArtistKey, kSliderKey, kPlayKey;
     UIView *artist = SGRFindByIdentifier(player, @"now-playing-subtitle-label", &kArtistKey);
     UIView *slider = SGRFindByIdentifier(player, @"SPTNowPlayingSliderV2", &kSliderKey);
@@ -226,7 +258,10 @@ void SGRPlayerPlaceStack(UIView *player) {
         duration.transform = transform;
     }
 
-    if (!play || !controls) return;
+    if (!play || !controls) {
+        holdStack(duration, nil);
+        return;
+    }
     CGFloat sliderBottom = CGRectGetMaxY([slider convertRect:slider.bounds toView:player]);
     CGFloat playMiddle = CGRectGetMidY([play convertRect:play.bounds toView:player]);
     CGFloat controlsMove = round((sliderBottom + 86) - playMiddle);
@@ -239,7 +274,10 @@ void SGRPlayerPlaceStack(UIView *player) {
     // Keep the transport above the footer. A first layout with empty frames used to drop it onto the queue and lyrics.
     static char kQueuePlaceKey;
     UIView *queue = SGRFindByIdentifier(player, @"QueueButtonNowPlaying", &kQueuePlaceKey);
-    if (!queue || queue.bounds.size.height < 8) return;
+    if (!queue || queue.bounds.size.height < 8) {
+        holdStack(duration, controls);
+        return;
+    }
     CGFloat playBottom = CGRectGetMaxY([play convertRect:play.bounds toView:player]);
     CGFloat footerTop = CGRectGetMinY([queue convertRect:queue.bounds toView:player]);
     CGFloat overlap = round(playBottom + 18 - footerTop);
@@ -248,6 +286,7 @@ void SGRPlayerPlaceStack(UIView *player) {
         transform.ty -= overlap;
         controls.transform = transform;
     }
+    holdStack(duration, controls);
 }
 
 static void lowerRow(UIView *row) {
@@ -281,13 +320,14 @@ static void lowerRow(UIView *row) {
     CGFloat share = volume ? 0 : kControlsShare, lift = volume ? kVolumeLift : 0;
     CGFloat music = controls ? SGRPlayerMusicShift() : 0;
     CGAffineTransform follow = CGAffineTransformMakeTranslation(0, controls ? round(move * share) - lift + music : 0);
-    if (above && controls && !CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
+    // Lyrics lift the title. The transport stays where the closed player left it.
+    if (!SGRPlayerLyricsOpen() && above && controls && !CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
     SGRPlayerPaintCover(stack);
     if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     if (volume && !SGRPlayerPlaceVolume(stack, above, row, kVolumeMargin)) {
         share = kControlsShare;
         follow = CGAffineTransformMakeTranslation(0, round(move * share) + SGRPlayerMusicShift());
-        if (!CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
+        if (!SGRPlayerLyricsOpen() && !CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
         if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     } else if (!volume) {
         SGRPlayerPlaceVolume(stack, nil, row, kVolumeMargin);
