@@ -271,6 +271,10 @@ void SGRPlayerStripTopChrome(UIView *player) {
             || [ident isEqualToString:@"Components.ConnectButtonOutputSwitcher"] || [ident isEqualToString:@"QueueButtonNowPlaying"]) return;
         BOOL inTitle = NO;
         for (UIView *walk = view; walk; walk = walk.superview) {
+            if ([walk.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"]) {
+                inTitle = YES;
+                break;
+            }
             UIResponder *owner = walk.nextResponder;
             if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"InformationElementsUnit"]) {
                 inTitle = YES;

@@ -72,6 +72,8 @@ static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: th
 static void syncSingControl(SGRPlayerLyricsOverlay *overlay);
 static void restartRest(void);
 static void replace(void);
+static void fadeControls(BOOL faded);
+static void musicTitleRow(UIView *host);
 @class SGRPortraitLyricsController;
 static SGRPortraitLyricsController *sg_page;
 static UILabel *labelInside(UIView *root);
@@ -110,33 +112,78 @@ static UIView *unitIn(UIView *host, NSString *name) {
     return nil;
 }
 
+static UIView *childUnder(UIView *view, UIView *host) {
+    if (!view || !host) return nil;
+    while (view.superview && view.superview != host) view = view.superview;
+    return view.superview == host ? view : nil;
+}
+
+static void raisePlayerChrome(UIView *host) {
+    if (!host) return;
+    UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
+    UIView *header = unitIn(host, @"HeaderElementsUnit");
+    if (!header) {
+        for (UIView *sub in host.subviews) {
+            UIView *found = unitIn(sub, @"HeaderElementsUnit");
+            if (found) { header = found; break; }
+            UIResponder *owner = sub.nextResponder;
+            if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"HeaderElementsUnit"]) {
+                header = sub;
+                break;
+            }
+        }
+    }
+    UIView *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    UIView *more = SGRPlayerSpotifyMore(host);
+    for (UIView *view in @[stack ?: NSNull.null, header ?: NSNull.null, overlay ?: NSNull.null, more ?: NSNull.null]) {
+        if (![view isKindOfClass:UIView.class]) continue;
+        UIView *child = childUnder(view, host);
+        if (child) [host bringSubviewToFront:child];
+    }
+}
+
+static void restorePlayerChrome(UIView *host) {
+    if (!host) return;
+    SGRPlayerCoverList().alpha = 1;
+    sg_floating.viewIfLoaded.alpha = 1;
+    sg_info.viewIfLoaded.alpha = 1;
+    sg_info.viewIfLoaded.hidden = NO;
+    UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
+    stack.alpha = 1;
+    stack.hidden = NO;
+    fadeControls(NO);
+    musicTitleRow(sg_info.viewIfLoaded);
+    raisePlayerChrome(host);
+}
+
 static void placeLyricsWash(UIView *host) {
     if (!host) return;
     SGRArtworkField *wash = objc_getAssociatedObject(host, &kWashKey);
     if (!sg_open) {
         wash.hidden = YES;
         wash.motionHeld = YES;
+        restorePlayerChrome(host);
         return;
     }
     if (!wash) {
         wash = (SGRArtworkField *)SGRPlayerMakeLyricsWash();
+        wash.clipsToBounds = YES;
         objc_setAssociatedObject(host, &kWashKey, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     wash.hidden = NO;
-    wash.frame = host.bounds;
-    wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    wash.clipsToBounds = YES;
     SGRPlayerPaintLyricsWash(wash);
-    UIView *covers = SGRPlayerCoverList();
-    UIView *anchor = covers;
-    while (anchor.superview && anchor.superview != host) anchor = anchor.superview;
-    if (anchor.superview == host) [host insertSubview:wash aboveSubview:anchor];
-    else if (wash.superview != host) [host insertSubview:wash atIndex:0];
     UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
-    UIView *header = unitIn(host, @"HeaderElementsUnit");
-    if (stack.superview == host) [host bringSubviewToFront:stack];
-    if (header) [host bringSubviewToFront:header];
-    UIView *overlay = objc_getAssociatedObject(host, &kOverlayKey);
-    if (overlay.superview == host) [host bringSubviewToFront:overlay];
+    UIView *parent = stack.superview ?: host;
+    wash.frame = parent == host ? host.bounds : [parent convertRect:host.bounds fromView:host];
+    wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    if (wash.superview != parent) [parent addSubview:wash];
+    UIView *covers = SGRPlayerCoverList();
+    UIView *coverInParent = covers;
+    while (coverInParent && coverInParent.superview != parent) coverInParent = coverInParent.superview;
+    if (coverInParent.superview == parent) [parent insertSubview:wash aboveSubview:coverInParent];
+    if (stack.superview == parent) [parent insertSubview:wash belowSubview:stack];
+    raisePlayerChrome(host);
 }
 
 #pragma mark - the overlay
@@ -822,6 +869,7 @@ static void replace(void) {
     if (!sg_open) {
         placeTitleRow(layoutIn(host));
         sg_floating.viewIfLoaded.alpha = 1;
+        SGRPlayerCoverList().alpha = 1;
         placeLyricsWash(host);
         return;
     }
