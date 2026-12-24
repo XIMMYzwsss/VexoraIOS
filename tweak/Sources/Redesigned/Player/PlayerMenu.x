@@ -608,7 +608,7 @@ static NSInteger appleMenuRank(NSString *title) {
 static NSString *appleMenuTitle(NSInteger rank, NSString *original) {
     switch (rank) {
         case 0: return @"Add";
-        case 1: return favoriteUndoTitle(original.lowercaseString ?: @"") || sg_favoriteLiked ? @"Remove from Liked Songs" : @"Favorite";
+        case 1: return favoriteUndoTitle(original.lowercaseString ?: @"") || sg_favoriteLiked ? @"Remove from Liked Songs" : @"Like";
         case 2: return @"Share";
         case 3: return @"Add to Playlist";
         case 4: return @"Create Station";
@@ -667,7 +667,7 @@ static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NS
     // Spotify can drop the like row once the song is in Liked Songs. The tile stays, as Remove.
     if (!sawFavorite && sg_favoriteTrack.length) {
         __weak SGRPlayerMenuTakeover *weak = t;
-        NSString *title = sg_favoriteLiked ? @"Remove from Liked Songs" : @"Favorite";
+        NSString *title = sg_favoriteLiked ? @"Remove from Liked Songs" : @"Like";
         SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:title image:symbol(sg_favoriteLiked ? @"star.fill" : @"star") action:^{
             SGRPlayerMenuTakeover *strong = weak;
             if (!strong) return;

@@ -76,7 +76,7 @@ BOOL SGRPlayerLyricsOpen(void);
 // Shows them, or puts the cover back; does nothing when there are none to show.
 void SGRPlayerToggleLyrics(void);
 void SGRPlayerLyricsChanged(void);
-// Black, with Vexora's cover-colored wash, for the player while lyrics are up.
+// Vexora's Trippy Cover behind the player while lyrics are up.
 UIView *SGRPlayerMakeLyricsWash(void);
 void SGRPlayerPaintLyricsWash(UIView *wash);
 #define SGRKeyLyricsAutoHide @"spotifyglass.redesign.lyrics.autoHide"

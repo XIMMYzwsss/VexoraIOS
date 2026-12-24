@@ -80,7 +80,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
 
-    // Lyrics sit on black with the cover's color washed down it, the same page as portrait lyrics.
+    // Lyrics sit on Trippy Cover, the same moving artwork as portrait lyrics.
     _wash = SGRPlayerMakeLyricsWash();
     _wash.frame = self.view.bounds;
     _wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
