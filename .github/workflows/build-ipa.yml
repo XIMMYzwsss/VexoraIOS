@@ -58,7 +58,11 @@ jobs:
           command -v dpkg
           command -v ldid
           make --version | head -n 1
-          python3 -m pip install --break-system-packages pillow git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          for attempt in 1 2 3 4 5; do
+            python3 -m pip install --break-system-packages pillow git+https://github.com/asdfzxcvbn/pyzule-rw.git && break
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep 15
+          done
 
       - name: Download IPA
         env:
