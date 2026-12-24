@@ -381,7 +381,12 @@ static void reveal(UIWindow *window) {
     if (window && window == sg_window && window.alpha < 1) SGRAnimate(SGRMotionFade, ^{ window.alpha = 1; }, nil);
 }
 
+static BOOL appIsActive(void) {
+    return UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+}
+
 static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask) {
+    if (!scene || !appIsActive()) return;
     __weak UIWindow *window = sg_window;
     if (@available(iOS 16.0, *)) {
         UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
@@ -390,6 +395,18 @@ static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask
             dispatch_async(dispatch_get_main_queue(), ^{ reveal(window); });
         }];
     }
+}
+
+// A second window and a pending turn can keep the scene from finishing exit. Drop both at once.
+static void dropLandscapeNow(void) {
+    UIWindow *window = sg_window;
+    if (!window) return;
+    sg_window = nil;
+    window.userInteractionEnabled = NO;
+    window.hidden = YES;
+    window.rootViewController = nil;
+    SGRPlayerPortraitLyricsObscured(NO);
+    SGLog(@"redesign player: the sideways lyrics window left before exit");
 }
 
 static UIWindowScene *phoneScene(void) {
@@ -403,9 +420,14 @@ static UIWindowScene *phoneScene(void) {
 }
 
 void SGRPlayerShowLandscape(BOOL show) {
+    if (!show && !appIsActive()) {
+        dropLandscapeNow();
+        return;
+    }
     UIWindowScene *scene = phoneScene();
     if (!scene) return;
     if (show && !sg_window) {
+        if (!appIsActive()) return;
         answerForOrientations();
         sg_window = [[UIWindow alloc] initWithWindowScene:scene];
         sg_window.windowLevel = UIWindowLevelNormal + 1;
@@ -443,6 +465,7 @@ void SGRPlayerShowLandscape(BOOL show) {
 }
 
 static void orientationChanged(void) {
+    if (!appIsActive()) return;
     UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
     if (UIDeviceOrientationIsLandscape(orientation)) {
         if (!sg_shut && SGEnabled(SGRKeyLandscapeLyrics) && SGRPlayerLyricsOpen()) SGRPlayerShowLandscape(YES);
@@ -466,5 +489,9 @@ void SGRPlayerForceLandscapeLyrics(void) {
         [UIDevice.currentDevice beginGeneratingDeviceOrientationNotifications];
         [NSNotificationCenter.defaultCenter addObserverForName:UIDeviceOrientationDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) { orientationChanged(); }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) { dropLandscapeNow(); }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillTerminateNotification object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) { dropLandscapeNow(); }];
     });
 }
