@@ -220,7 +220,7 @@ static void placeLyricsWash(UIView *host) {
     UIView *header = unitIn(host, @"HeaderElementsUnit");
     if (stack.superview == host) [host bringSubviewToFront:stack];
     if (header) [host bringSubviewToFront:header];
-    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    UIView *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     if (overlay.superview == host) [host bringSubviewToFront:overlay];
 }
 
