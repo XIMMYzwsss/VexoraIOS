@@ -2,6 +2,8 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Player.h"
 #import "SGRPlayerMenu.h"
@@ -524,7 +526,60 @@ static BOOL favoriteUndoTitle(NSString *text) {
 static BOOL favoriteTitle(NSString *text) {
     return favoriteUndoTitle(text) || [text containsString:@"favorite"] || [text containsString:@"favourite"]
         || [text containsString:@"like"] || [text containsString:@"liked"] || [text containsString:@"library"]
-        || [text isEqualToString:@"save"] || [text hasPrefix:@"save "];
+        || [text containsString:@"liked songs"] || [text isEqualToString:@"save"] || [text hasPrefix:@"save "];
+}
+
+// Liked state of the song the menu is showing, so Favorite can stay after Spotify drops its row.
+static NSString *sg_favoriteTrack;
+static NSString *sg_favoriteIdentifier;
+static NSString *sg_favoriteTitle;
+static BOOL sg_favoriteLiked;
+static __weak id sg_auxModel;
+
+@protocol SGRFavoriteActions <NSObject>
+- (void)addToCollection;
+- (void)removeFromCollection;
+- (BOOL)isInCollection;
+@end
+
+static void noteFavoriteTrack(void) {
+    NSString *track = SGURIString(SGPlayerState().track.URI);
+    if ([track isEqualToString:sg_favoriteTrack]) return;
+    sg_favoriteTrack = track;
+    sg_favoriteIdentifier = nil;
+    sg_favoriteTitle = nil;
+    sg_favoriteLiked = NO;
+    id model = sg_auxModel;
+    if ([model respondsToSelector:@selector(isInCollection)]) sg_favoriteLiked = [(id<SGRFavoriteActions>)model isInCollection];
+}
+
+static void rememberFavorite(SGRPlayerMenuSpotifyRow *row) {
+    if (!row) return;
+    noteFavoriteTrack();
+    sg_favoriteIdentifier = row.identifier;
+    // A tap flips the tile at once. Spotify's old words stay up for a moment, and must not flip it back.
+    if (sg_favoriteTitle && [row.title isEqualToString:sg_favoriteTitle]) return;
+    sg_favoriteTitle = row.title;
+    sg_favoriteLiked = favoriteUndoTitle(row.title.lowercaseString ?: @"");
+}
+
+static BOOL toggleFavorite(void) {
+    noteFavoriteTrack();
+    id model = sg_auxModel;
+    if (sg_favoriteLiked) {
+        if (![model respondsToSelector:@selector(removeFromCollection)]) return NO;
+        [(id<SGRFavoriteActions>)model removeFromCollection];
+        sg_favoriteLiked = NO;
+        return YES;
+    }
+    if ([model respondsToSelector:@selector(addToCollection)]) {
+        [(id<SGRFavoriteActions>)model addToCollection];
+        sg_favoriteLiked = YES;
+        return YES;
+    }
+    if (!SGLikePlayingTrack()) return NO;
+    sg_favoriteLiked = YES;
+    return YES;
 }
 
 // The Music app's menu, in its order: Add, Favorite, Share, then the rows under them.
@@ -544,6 +599,7 @@ static NSInteger appleMenuRank(NSString *title) {
     if ([text containsString:@"album"]) return 5;
     if ([text containsString:@"playlist"]) return 3;
     if ([text isEqualToString:@"share"] || ([text hasPrefix:@"share"] && ![text containsString:@"lyric"])) return 2;
+    // "Add to Liked Songs" is Favorite, even though it starts with Add.
     if (favoriteTitle(text)) return 1;
     if ([text isEqualToString:@"add"] || [text hasPrefix:@"add "]) return 0;
     return -1;
@@ -552,7 +608,7 @@ static NSInteger appleMenuRank(NSString *title) {
 static NSString *appleMenuTitle(NSInteger rank, NSString *original) {
     switch (rank) {
         case 0: return @"Add";
-        case 1: return @"Favorite";
+        case 1: return favoriteUndoTitle(original.lowercaseString ?: @"") || sg_favoriteLiked ? @"Remove from Liked Songs" : @"Favorite";
         case 2: return @"Share";
         case 3: return @"Add to Playlist";
         case 4: return @"Create Station";
@@ -591,16 +647,37 @@ static NSArray<SGRPlayerMenuItem *> *sortedItems(NSArray<NSArray *> *pairs) {
 static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NSArray<SGRPlayerMenuSpotifyRow *> *rows) {
     NSMutableArray<NSArray *> *tiles = [NSMutableArray array], *main = [NSMutableArray array];
     NSMutableSet<NSNumber *> *seen = [NSMutableSet set];
+    noteFavoriteTrack();
+    BOOL sawFavorite = NO;
     for (SGRPlayerMenuSpotifyRow *row in rows) {
         NSInteger rank = appleMenuRank(row.title);
         if (rank < 0 || [seen containsObject:@(rank)]) continue;
         [seen addObject:@(rank)];
+        if (rank == 1) {
+            rememberFavorite(row);
+            sawFavorite = YES;
+        }
         SGRPlayerMenuItem *item = itemFor(t, row, NULL);
         item.title = appleMenuTitle(rank, row.title);
         NSString *glyph = appleMenuSymbol(rank);
-        if (rank == 1 && favoriteUndoTitle(row.title.lowercaseString ?: @"")) glyph = @"star.fill";
+        if (rank == 1 && (sg_favoriteLiked || favoriteUndoTitle(row.title.lowercaseString ?: @""))) glyph = @"star.fill";
         item.image = symbol(glyph) ?: row.image;
         [(rank < 3 ? tiles : main) addObject:@[@(rank), item]];
+    }
+    // Spotify can drop the like row once the song is in Liked Songs. The tile stays, as Remove.
+    if (!sawFavorite && sg_favoriteTrack.length) {
+        __weak SGRPlayerMenuTakeover *weak = t;
+        NSString *title = sg_favoriteLiked ? @"Remove from Liked Songs" : @"Favorite";
+        SGRPlayerMenuItem *item = [SGRPlayerMenuItem itemWithTitle:title image:symbol(sg_favoriteLiked ? @"star.fill" : @"star") action:^{
+            SGRPlayerMenuTakeover *strong = weak;
+            if (!strong) return;
+            SGRPlayerMenuSpotifyRow *row = sg_favoriteIdentifier ? strong.rowsByIdentifier[sg_favoriteIdentifier] : nil;
+            if (!toggleFavorite() && row) fire(strong, row);
+            NSArray *fresh = strong.rowsByIdentifier.allValues ?: @[];
+            [strong.card showSections:sectionsFor(strong, fresh)];
+        }];
+        item.key = sg_favoriteIdentifier ?: @"spotifyglass.favorite";
+        [tiles addObject:@[@1, item]];
     }
     NSMutableArray<SGRPlayerMenuSection *> *sections = [NSMutableArray array];
     NSArray<SGRPlayerMenuItem *> *tileItems = sortedItems(tiles), *mainItems = sortedItems(main);
@@ -630,6 +707,11 @@ static void fire(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row) {
             SGLog(@"redesign player menu: \"%@\" (%@) fired", row.title, row.identifier);
             SGRActivate(control);
             fired = YES;
+            if (appleMenuRank(row.title) == 1) {
+                rememberFavorite(row);
+                sg_favoriteLiked = !sg_favoriteLiked;
+                t.complete = NO;
+            }
         });
     }
     if (!fired) {
@@ -904,6 +986,14 @@ static void logDarkness(UIView *anyView) {
     else closeCard(t);
 }
 
+%end
+
+%hook SPTNowPlayingAuxiliaryActionsModel
+- (id)initWithCollectionPlatform:(id)collectionPlatform testManager:(id)testManager statefulPlayer:(id)statefulPlayer yourEpisodesSaveManager:(id)saveManager curationPlatform:(id)curationPlatform smartShuffleHandler:(id)shuffleHandler playingTrackProvider:(id)provider {
+    id model = %orig;
+    sg_auxModel = model;
+    return model;
+}
 %end
 
 %ctor {

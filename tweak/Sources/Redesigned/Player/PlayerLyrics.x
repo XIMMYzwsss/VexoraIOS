@@ -56,7 +56,7 @@ static const CGFloat kLivingHeight = 200;
 // The lines on their own: the controls under them fade after this long without a touch.
 static const NSTimeInterval kRest = 4;
 
-static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey, kTitleMoreKey, kHideKey;
+static char kOverlayKey, kPlateKey, kTitleKey, kSubtitleKey, kStackKey, kTitleMoreKey, kHideKey, kWashKey;
 static BOOL sg_open;
 static BOOL sg_moving;                      // the transition is in flight, so no layout pass may re-place it
 static __weak UIView *sg_host;              // SPTNowPlayingView
@@ -76,6 +76,153 @@ static void replace(void);
 static SGRPortraitLyricsController *sg_page;
 static UILabel *labelInside(UIView *root);
 static SGMarqueeLabel *sg_lyricsTitleMarquee, *sg_lyricsArtistMarquee;
+
+#pragma mark - the wash behind the lyrics
+
+// Vexora's gradient page: black, with the cover's color across the top fading down to near black.
+@interface SGRLyricsWash : UIView
+@property (nonatomic, copy) NSString *identity;
+@end
+
+@implementation SGRLyricsWash {
+    CAGradientLayer *_down;
+    CAGradientLayer *_glow;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.opaque = YES;
+    self.backgroundColor = UIColor.blackColor;
+    _down = [CAGradientLayer layer];
+    _down.startPoint = CGPointMake(0.5, 0);
+    _down.endPoint = CGPointMake(0.5, 1);
+    _glow = [CAGradientLayer layer];
+    _glow.type = kCAGradientLayerRadial;
+    _glow.startPoint = CGPointMake(0.5, -0.2);
+    _glow.endPoint = CGPointMake(1.15, 0.72);
+    [self.layer addSublayer:_down];
+    [self.layer addSublayer:_glow];
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _down.frame = self.bounds;
+    _glow.frame = self.bounds;
+}
+
+- (void)paint:(UIColor *)color {
+    UIColor *nearBlack = [UIColor colorWithWhite:5 / 255.0 alpha:1];
+    _down.colors = @[(id)color.CGColor, (id)nearBlack.CGColor, (id)UIColor.blackColor.CGColor];
+    _down.locations = @[@0, @0.78, @1];
+    _glow.colors = @[(id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
+    _glow.locations = @[@0, @0.58];
+}
+@end
+
+static UIColor *washColorFromArtwork(UIImage *image) {
+    CGImageRef source = image.CGImage;
+    if (!source) return [UIColor colorWithWhite:0.08 alpha:1];
+    const size_t side = 32, count = side * side;
+    uint8_t pixels[32 * 32 * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels, side, side, 8, side * 4, space, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!context) return [UIColor colorWithWhite:0.08 alpha:1];
+    CGContextDrawImage(context, CGRectMake(0, 0, side, side), source);
+    CGContextRelease(context);
+
+    // 8 bins a channel: the most common cover color, with a lift for a real hue so gray does not win.
+    enum { bins = 8 };
+    double bucketN[bins * bins * bins] = {0}, bucketR[bins * bins * bins] = {0}, bucketG[bins * bins * bins] = {0};
+    double bucketB[bins * bins * bins] = {0}, bucketS[bins * bins * bins] = {0};
+    for (size_t i = 0; i < count; i++) {
+        uint8_t r = pixels[i * 4], g = pixels[i * 4 + 1], b = pixels[i * 4 + 2], a = pixels[i * 4 + 3];
+        if (a < 180) continue;
+        CGFloat lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (lum < 14 || lum > 245) continue;
+        CGFloat maxc = MAX(r, MAX(g, b)), minc = MIN(r, MIN(g, b));
+        CGFloat sat = maxc < 1 ? 0 : (maxc - minc) / maxc;
+        if (sat < 0.06 && (lum < 28 || lum > 210)) continue;
+        int ir = MIN(bins - 1, r * bins / 256), ig = MIN(bins - 1, g * bins / 256), ib = MIN(bins - 1, b * bins / 256);
+        int slot = (ir * bins + ig) * bins + ib;
+        bucketN[slot] += 1;
+        bucketR[slot] += r;
+        bucketG[slot] += g;
+        bucketB[slot] += b;
+        bucketS[slot] += sat;
+    }
+    double bestScore = -1, bestR = 0, bestG = 0, bestB = 0, bestN = 0;
+    for (int slot = 0; slot < bins * bins * bins; slot++) {
+        if (bucketN[slot] < 1) continue;
+        double sat = bucketS[slot] / bucketN[slot];
+        double score = bucketN[slot] * (1 + sat * 1.35);
+        if (score <= bestScore) continue;
+        bestScore = score;
+        bestN = bucketN[slot];
+        bestR = bucketR[slot] / bestN;
+        bestG = bucketG[slot] / bestN;
+        bestB = bucketB[slot] / bestN;
+    }
+    if (bestN < 1) return UIColor.blackColor;
+    CGFloat lum = 0.2126 * bestR + 0.7152 * bestG + 0.0722 * bestB;
+    CGFloat k = 0.78;
+    if (lum > 160) k = 0.48;
+    else if (lum > 110) k = 0.62;
+    else if (lum < 35) k = 1.15;
+    return [UIColor colorWithRed:MIN(1, bestR * k / 255.0) green:MIN(1, bestG * k / 255.0) blue:MIN(1, bestB * k / 255.0) alpha:1];
+}
+
+UIView *SGRPlayerMakeLyricsWash(void) {
+    return [[SGRLyricsWash alloc] initWithFrame:CGRectZero];
+}
+
+void SGRPlayerPaintLyricsWash(UIView *wash) {
+    if (![wash isKindOfClass:SGRLyricsWash.class]) return;
+    NSString *identity = nil;
+    UIImage *art = SGRNowPlayingArtwork(NULL, &identity);
+    SGRLyricsWash *page = (SGRLyricsWash *)wash;
+    if (identity && [identity isEqualToString:page.identity]) return;
+    page.identity = identity;
+    [page paint:washColorFromArtwork(art)];
+}
+
+static UIView *unitIn(UIView *host, NSString *name) {
+    for (UIView *sub in host.subviews) {
+        UIResponder *owner = sub.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:name]) return sub;
+    }
+    return nil;
+}
+
+static void placeLyricsWash(UIView *host) {
+    if (!host) return;
+    SGRLyricsWash *wash = objc_getAssociatedObject(host, &kWashKey);
+    if (!sg_open) {
+        wash.hidden = YES;
+        return;
+    }
+    if (!wash) {
+        wash = (SGRLyricsWash *)SGRPlayerMakeLyricsWash();
+        objc_setAssociatedObject(host, &kWashKey, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    wash.hidden = NO;
+    wash.frame = host.bounds;
+    wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    SGRPlayerPaintLyricsWash(wash);
+    UIView *covers = SGRPlayerCoverList();
+    UIView *anchor = covers;
+    while (anchor.superview && anchor.superview != host) anchor = anchor.superview;
+    if (anchor.superview == host) [host insertSubview:wash aboveSubview:anchor];
+    else if (wash.superview != host) [host insertSubview:wash atIndex:0];
+    UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
+    UIView *header = unitIn(host, @"HeaderElementsUnit");
+    if (stack.superview == host) [host bringSubviewToFront:stack];
+    if (header) [host bringSubviewToFront:header];
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    if (overlay.superview == host) [host bringSubviewToFront:overlay];
+}
 
 #pragma mark - the overlay
 
@@ -625,6 +772,7 @@ static void setOpen(BOOL open, BOOL animated) {
         SGRPlayerUpdateMusicShift(host);
         SGRPlayerPlaceStack(host);
         sg_open = YES;
+        placeLyricsWash(host);
         SGRPlayerLyricsChanged();
         void (^arrive)(void) = ^{
             overlay.thumb.transform = thumbTransform(l);
@@ -668,6 +816,7 @@ static void setOpen(BOOL open, BOOL animated) {
             SGRPlayerUpdateMusicShift(host);
             placeTitleRow(layoutIn(host));
             SGRPlayerPlaceStack(host);
+            placeLyricsWash(host);
             sg_moving = NO;
             for (NSNumber *wait in @[@0.05, @0.25]) {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -727,6 +876,7 @@ static void keepPlayerLayout(void) {
         replace();
     }
     SGRPlayerPlaceStack(host);
+    placeLyricsWash(host);
     SGRPlayerPlaceMoreBesideTitle(host);
     SGRPlayerPlaceControlReach(host);
     static NSUInteger ticks;
@@ -757,6 +907,7 @@ static void replace(void) {
     if (!sg_open) {
         placeTitleRow(layoutIn(host));
         sg_floating.viewIfLoaded.alpha = 1;
+        placeLyricsWash(host);
         return;
     }
     SGRLyricsLayout l = layoutIn(host);
@@ -771,6 +922,7 @@ static void replace(void) {
     placeTitleRow(l);
     SGRPlayerCoverList().alpha = 0;
     sg_floating.viewIfLoaded.alpha = 0;
+    placeLyricsWash(host);
     UIView *more = SGRPlayerMoreGlyph(host);
     if (sg_lyricsTitleMarquee.superview == host) [host bringSubviewToFront:sg_lyricsTitleMarquee];
     if (sg_lyricsArtistMarquee.superview == host) [host bringSubviewToFront:sg_lyricsArtistMarquee];
@@ -1416,6 +1568,9 @@ static SGRPlayerLyricsWatcher *sg_watcher;
         if (!sg_open) return;
         SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
         overlay.cover.image = SGRNowPlayingArtwork(NULL, NULL);
+        SGRLyricsWash *wash = objc_getAssociatedObject(sg_host, &kWashKey);
+        wash.identity = nil;
+        SGRPlayerPaintLyricsWash(wash);
     }];
     SGRequireClasses(@[
         @"_TtC19NowPlaying_ViewImpl24NowPlayingViewController",

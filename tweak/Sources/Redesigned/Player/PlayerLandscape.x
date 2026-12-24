@@ -26,7 +26,7 @@ static BOOL sg_shut;
 @end
 
 @implementation SGRLandscapeLyricsController {
-    SGRArtworkField *_field;
+    UIView *_wash;
     UIImageView *_cover;
     SGMarqueeLabel *_title, *_artist;
     UIStackView *_controls;
@@ -80,15 +80,14 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
 
-    // The player's own field behind the screen, so the colors carry over from the portrait player.
-    _field = [[SGRArtworkField alloc] initWithFrame:self.view.bounds];
-    _field.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _field.showsBackdrop = YES;
-    SGRPlayerApplyBackgroundToField(_field, SGRPlayerBackground());
+    // Lyrics sit on black with the cover's color washed down it, the same page as portrait lyrics.
+    _wash = SGRPlayerMakeLyricsWash();
+    _wash.frame = self.view.bounds;
+    _wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    SGRPlayerPaintLyricsWash(_wash);
+    [self.view addSubview:_wash];
     NSString *identity = nil;
     UIImage *art = SGRNowPlayingArtwork(NULL, &identity);
-    if (art) [_field setArtwork:art identity:identity animated:NO];
-    [self.view addSubview:_field];
 
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -184,7 +183,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat stageH = MAX(1, CGRectGetMaxY(safe) - 8 - stageY);
     _stage.frame = CGRectMake(linesLeft, stageY, CGRectGetMaxX(safe) - linesLeft, stageH);
     _lyrics.frame = _stage.bounds;
-    SGRLyricsFillScreen(self.view, _field);
+    SGRLyricsFillScreen(self.view, _wash);
 }
 
 - (void)applyChrome {
@@ -226,7 +225,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     UIImageView *cover = _cover;
     [UIView transitionWithView:cover duration:SGRCrossfade options:UIViewAnimationOptionTransitionCrossDissolve
                     animations:^{ cover.image = art; } completion:nil];
-    [_field setArtwork:art identity:identity animated:YES];
+    SGRPlayerPaintLyricsWash(_wash);
     [self.view setNeedsLayout];
 }
 
@@ -236,7 +235,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _artist.text = state.track.artistName;
     SGRStyleLyricsChromeButton(_play, state.isPaused ? @"play.fill" : @"pause.fill", 30, UIImageSymbolWeightBold);
     _play.accessibilityLabel = state.isPaused ? @"Play" : @"Pause";
-    _field.motionHeld = !SGPlayerIsPlaying();
+    SGRPlayerPaintLyricsWash(_wash);
     // A pause brings the controls back and keeps them; playing again, from here or anywhere, starts the
     // clock. The tap on the play button cannot: the state saying so arrives a beat after it.
     if (state.isPaused) [self setControlsShown:YES];
