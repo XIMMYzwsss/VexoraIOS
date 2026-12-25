@@ -83,6 +83,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     // Lyrics sit on Trippy Cover, the same moving artwork as portrait lyrics.
     _wash = SGRPlayerMakeLyricsWash();
     _wash.frame = self.view.bounds;
+    _wash.clipsToBounds = YES;
     _wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     SGRPlayerPaintLyricsWash(_wash);
     [self.view addSubview:_wash];
@@ -183,7 +184,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     CGFloat stageH = MAX(1, CGRectGetMaxY(safe) - 8 - stageY);
     _stage.frame = CGRectMake(linesLeft, stageY, CGRectGetMaxX(safe) - linesLeft, stageH);
     _lyrics.frame = _stage.bounds;
-    SGRLyricsFillScreen(self.view, _wash);
+    _wash.hidden = NO;
+    _wash.alpha = 1;
+    _wash.clipsToBounds = YES;
+    _wash.frame = self.view.bounds;
+    SGRPlayerPaintLyricsWash(_wash);
+    [self.view sendSubviewToBack:_wash];
 }
 
 - (void)applyChrome {

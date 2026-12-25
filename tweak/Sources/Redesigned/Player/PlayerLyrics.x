@@ -173,17 +173,17 @@ static void placeLyricsWash(UIView *host) {
     wash.hidden = NO;
     wash.clipsToBounds = YES;
     SGRPlayerPaintLyricsWash(wash);
-    UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
-    UIView *parent = stack.superview ?: host;
-    wash.frame = parent == host ? host.bounds : [parent convertRect:host.bounds fromView:host];
+    wash.frame = host.bounds;
     wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    if (wash.superview != parent) [parent addSubview:wash];
-    UIView *covers = SGRPlayerCoverList();
-    UIView *coverInParent = covers;
-    while (coverInParent && coverInParent.superview != parent) coverInParent = coverInParent.superview;
-    if (coverInParent.superview == parent) [parent insertSubview:wash aboveSubview:coverInParent];
-    if (stack.superview == parent) [parent insertSubview:wash belowSubview:stack];
+    if (wash.superview != host) [host insertSubview:wash atIndex:0];
+    else [host sendSubviewToBack:wash];
     raisePlayerChrome(host);
+    UIView *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    if (overlay.superview == host) {
+        overlay.hidden = NO;
+        overlay.alpha = 1;
+        [host bringSubviewToFront:overlay];
+    }
 }
 
 #pragma mark - the overlay
@@ -205,6 +205,9 @@ static void placeLyricsWash(UIView *host) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    self.clipsToBounds = NO;
+    self.backgroundColor = UIColor.clearColor;
+    self.opaque = NO;
     _thumb = [[UIView alloc] initWithFrame:CGRectZero];
     // A tap on the cover beside the lines brings the full player back.
     [_thumb addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_thumbTapped)]];
@@ -401,7 +404,10 @@ BOOL SGRPlayerLyricsOpen(void) {
 // runs while it is up leaves it exactly where the eye has it: the two are worked out from one
 // measurement. Bounds and a center, not a frame, since both views can be under a transform.
 static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout l) {
-    overlay.frame = CGRectUnion(l.cover, CGRectUnion(l.thumb, l.stage));
+    overlay.frame = host.bounds;
+    overlay.clipsToBounds = NO;
+    overlay.hidden = NO;
+    overlay.alpha = 1;
     CGRect cover = [overlay convertRect:l.cover fromView:host], stage = [overlay convertRect:l.stage fromView:host];
     overlay.thumb.bounds = (CGRect){CGPointZero, cover.size};
     overlay.thumb.center = CGPointMake(CGRectGetMidX(cover), CGRectGetMidY(cover));
@@ -721,7 +727,11 @@ static void setOpen(BOOL open, BOOL animated) {
             objc_setAssociatedObject(host, &kOverlayKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         overlay.cover.image = SGRNowPlayingArtwork(NULL, NULL);
-        overlay.thumb.transform = CGAffineTransformIdentity;
+        overlay.hidden = NO;
+        overlay.alpha = 1;
+        overlay.thumb.hidden = NO;
+        overlay.thumb.alpha = 1;
+        overlay.stage.hidden = NO;
         overlay.stage.alpha = 0;
         [overlay lyrics];
         if (overlay.superview != host) [host addSubview:overlay];
@@ -843,6 +853,15 @@ static void keepPlayerLayout(void) {
     SGRPlayerPlaceControlReach(host);
     static NSUInteger ticks;
     if ((ticks++ % 15) == 0) SGRPlayerStripTopChrome(host);
+    if (sg_open) {
+        UIView *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+        if (overlay) {
+            overlay.hidden = NO;
+            overlay.alpha = 1;
+            if (overlay.superview != host) [host addSubview:overlay];
+            [host bringSubviewToFront:overlay];
+        }
+    }
 }
 
 @interface SGRPlayerLayoutKeeper : NSObject
@@ -878,9 +897,15 @@ static void replace(void) {
     if (sg_alone) l.stage = aloneStage(host, l);
     SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     if (overlay.superview) {
+        overlay.hidden = NO;
+        overlay.alpha = 1;
+        overlay.thumb.hidden = NO;
+        overlay.thumb.alpha = 1;
+        overlay.stage.hidden = NO;
         place(overlay, host, l);
         overlay.thumb.transform = thumbTransform(l);
         overlay.stage.alpha = 1;
+        [host bringSubviewToFront:overlay];
     }
     placeTitleRow(l);
     SGRPlayerCoverList().alpha = 0;

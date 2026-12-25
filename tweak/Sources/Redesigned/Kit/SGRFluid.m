@@ -5,20 +5,21 @@
 
 // Each copy: its side as a share of the visible rect's longer side, its center as shares of that rect, and
 // one turn's length in seconds (negative turns the other way).
+// Larger copies, set further apart, so the cover spreads across the screen the way Vexora PC's Trippy Cover does.
 static const struct { CGFloat side, x, y; CFTimeInterval turn; } kCopy[] = {
-    {2.2, 0.25, 0.20, 46},
-    {2.0, 0.80, 0.35, -61},
-    {2.4, 0.30, 0.75, 73},
-    {1.8, 0.70, 0.85, -54},
+    {3.4, 0.12, 0.08, 46},
+    {3.1, 0.92, 0.28, -61},
+    {3.6, 0.18, 0.88, 73},
+    {2.9, 0.86, 0.78, -54},
 };
 enum { kCopies = sizeof(kCopy) / sizeof(kCopy[0]) };
 // The blurred cover is small: it is drawn several times the screen's size, so detail is lost anyway. The Blur
 // setting is its radius in steps of 1.25 px, so the standard 8 is 10 px, a twelfth of the side.
 static const CGFloat kBlurSide = 128, kBlurPerStep = 1.25, kBrightness = -0.08;
 // The upper three copies' opacity at full Warp.
-static const float kOverOpacity = 0.7;
+static const float kOverOpacity = 0.82;
 // The shade over the bottom of the visible rect, where the controls are.
-static const CGFloat kShadeFrom = 0.45, kShadeAlpha = 0.55;
+static const CGFloat kShadeFrom = 0.62, kShadeAlpha = 0.38;
 
 NSNotificationName const SGRFluidSettingsDidChangeNotification = @"spotifyglass.redesign.fluidSettingsDidChange";
 

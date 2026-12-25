@@ -265,6 +265,9 @@ void SGRPlayerStripTopChrome(UIView *player) {
     CGFloat band = player.safeAreaInsets.top + 96;
     SGForEachView(player, ^(UIView *view) {
         if (view == player) return;
+        for (UIView *walk = view; walk; walk = walk.superview) {
+            if ([NSStringFromClass(walk.class) containsString:@"SGRPlayerLyricsOverlay"]) return;
+        }
         NSString *ident = view.accessibilityIdentifier ?: @"";
         if ([ident isEqualToString:@"now-playing-title-label"] || [ident isEqualToString:@"now-playing-subtitle-label"]) return;
         if ([ident isEqualToString:@"Components.UI.ShuffleButton"] || [ident isEqualToString:@"Nowplaying-RepeatButton"]
