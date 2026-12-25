@@ -346,7 +346,8 @@ static UIImage *trippyCover(UIImage *image) {
     // (texture then shader) and disappeared behind the lyrics.
     CGFloat brightness = (0.92 - brightFactor * 0.08) * (SGRFluidValue(SGRFluidBrightness) / 100.0);
     CGFloat saturation = 1.28 * (SGRFluidValue(SGRFluidSaturation) / 150.0);
-    CGFloat blurRatio = MAX(0.03, 0.055 - brightFactor * 0.015) * (SGRFluidValue(SGRFluidBlur) / 8.0);
+    // Desktop Trippy Cover blurs the two-color field before the warp; the lighter iOS pass left hard plastic blobs.
+    CGFloat blurRatio = MAX(0.05, 0.095 - brightFactor * 0.025) * (SGRFluidValue(SGRFluidBlur) / 8.0);
 
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef ctx = CGBitmapContextCreate(src, (size_t)w, (size_t)h, 8, (size_t)w * 4, space,
@@ -359,7 +360,7 @@ static UIImage *trippyCover(UIImage *image) {
 
     CIImage *input = [CIImage imageWithCGImage:raw];
     CGImageRelease(raw);
-    CGFloat radius = MAX(2, MAX(w, h) * blurRatio);
+    CGFloat radius = MAX(8, MAX(w, h) * blurRatio);
     CIImage *blurred = [[input imageByClampingToExtent] imageByApplyingFilter:@"CIGaussianBlur"
                                                       withInputParameters:@{kCIInputRadiusKey: @(radius)}];
     CIImage *colored = [blurred imageByApplyingFilter:@"CIColorControls" withInputParameters:@{
@@ -638,12 +639,23 @@ static NSString *const kFluidShader =
     if (ctx) CGContextRelease(ctx);
     free(pixels);
     if (!image) return;
+    // Soften the warped frame so the moving field reads as a blur, not a smooth plastic sheet.
+    CIImage *frame = [CIImage imageWithCGImage:image];
+    CGImageRelease(image);
+    CGFloat frameRadius = MAX(6, MAX(w, h) * 0.028);
+    CIImage *soft = [[frame imageByClampingToExtent] imageByApplyingFilter:@"CIGaussianBlur"
+                                                     withInputParameters:@{kCIInputRadiusKey: @(frameRadius)}];
+    static CIContext *ci;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ ci = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}]; });
+    CGImageRef blurred = [ci createCGImage:soft fromRect:frame.extent];
+    if (!blurred) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    self.contents = (__bridge id)image;
+    self.contents = (__bridge id)blurred;
     _fallback.hidden = YES;
     [CATransaction commit];
-    CGImageRelease(image);
+    CGImageRelease(blurred);
 }
 
 @end

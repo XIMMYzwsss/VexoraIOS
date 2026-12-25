@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
+#import "Redesigned/Navbar/Navbar.h"
 
 // Layout passes without the header before that is logged.
 static const NSUInteger kMissesLogged = 60;
@@ -93,11 +94,12 @@ static void layoutHeader(UIStackView *row) {
         if (faceClass && [part isKindOfClass:faceClass]) face = part;
         else vanish(part);
     }
-    if (row.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
-        row.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    if (row.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
+        row.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
         [row setNeedsLayout];
     }
     [row layoutIfNeeded];
+    if (face) SGRNavbarSetProfilePhotoVisible(face);
 
     UILabel *title = titleIn(row);
     if (![title.text isEqualToString:text]) {
@@ -106,10 +108,10 @@ static void layoutHeader(UIStackView *row) {
     }
     UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
+    title.textAlignment = NSTextAlignmentCenter;
 
-    CGFloat trailing = face ? CGRectGetMinX(face.frame) - SGRGrid : row.bounds.size.width;
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - height / 2), MAX(0, trailing), height);
+    CGRect frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - height / 2), row.bounds.size.width, height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
     static BOOL logged;

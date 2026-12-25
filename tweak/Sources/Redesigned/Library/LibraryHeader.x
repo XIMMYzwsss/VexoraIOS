@@ -38,6 +38,14 @@ static NSMutableArray<UIView *> *controlsIn(UIView *header, NSArray<NSString *> 
     return found;
 }
 
+static void placeLeading(UIView *header, UIView *control) {
+    if (!control) return;
+    CGFloat width = control.bounds.size.width;
+    CGFloat natural = [control.superview convertPoint:CGPointZero toView:header].x + control.center.x - width / 2;
+    CGAffineTransform move = CGAffineTransformMakeTranslation(kRowInset - natural, 0);
+    if (!CGAffineTransformEqualToTransform(control.transform, move)) control.transform = move;
+}
+
 static CGFloat placeTrailing(UIView *header, NSArray<UIView *> *controls) {
     CGFloat right = header.bounds.size.width - kRowInset;
     for (UIView *control in controls.reverseObjectEnumerator) {
@@ -134,11 +142,18 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     SGForEachView(header, ^(UIView *view) {
         if (!face && isFace(view) && view.bounds.size.width > 1) face = view;
     });
-    if (face) [trailing addObject:face];
-    if (!trailing.count) return trailing;
+    if (!trailing.count && !face) return trailing;
 
-    placeTrailing(header, trailing);
-    for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
+    if (face) {
+        placeLeading(header, face);
+        watchRow(face.superview, header, placeRoot);
+        [trailing addObject:face];
+    }
+    if (trailing.count > (face ? 1 : 0)) {
+        NSArray<UIView *> *right = face ? [trailing subarrayWithRange:NSMakeRange(0, trailing.count - 1)] : trailing;
+        placeTrailing(header, right);
+        for (UIView *control in right) watchRow(control.superview, header, placeRoot);
+    }
     return trailing;
 }
 

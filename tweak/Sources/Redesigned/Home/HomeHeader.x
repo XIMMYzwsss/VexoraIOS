@@ -211,8 +211,8 @@ static void layoutHeader(UIViewController *page) {
         else vanish(part);
     }
     SGRNavbarSetProfilePhotoVisible(face);
-    if (stack.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
-        stack.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    if (stack.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
+        stack.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
         [stack setNeedsLayout];
     }
     [stack layoutIfNeeded];
@@ -227,20 +227,20 @@ static void layoutHeader(UIViewController *page) {
     UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
-    CGFloat trailing = face ? CGRectGetMinX([stack convertRect:face.frame toView:header]) - SGRGrid : header.bounds.size.width - SGRSideMargin;
+    CGFloat leading = face ? CGRectGetMaxX([stack convertRect:face.frame toView:header]) + SGRGrid : SGRSideMargin;
     UIButton *settings = settingsButtonIn(header);
     CGFloat settingsSide = 36;
-    CGFloat settingsX = trailing - settingsSide;
+    CGFloat settingsX = header.bounds.size.width - SGRSideMargin - settingsSide;
     settings.frame = CGRectMake(settingsX, round(CGRectGetMidY(stack.frame) - settingsSide / 2), settingsSide, settingsSide);
-    trailing = settingsX - 8;
+    CGFloat trailing = settingsX - 8;
     CGFloat height = ceil(font.lineHeight);
     CGFloat midY = round(CGRectGetMidY(stack.frame));
     [title sizeToFit];
     [patch sizeToFit];
     CGFloat gap = 10;
-    CGFloat titleW = MIN(title.bounds.size.width, MAX(0, trailing - SGRSideMargin - patch.bounds.size.width - gap));
+    CGFloat titleW = MIN(title.bounds.size.width, MAX(0, trailing - leading - patch.bounds.size.width - gap));
     CGFloat rowW = titleW + gap + patch.bounds.size.width;
-    CGFloat startX = SGRSideMargin + MAX(0, (trailing - SGRSideMargin - rowW) / 2);
+    CGFloat startX = leading + MAX(0, (trailing - leading - rowW) / 2);
     CGRect titleFrame = CGRectMake(startX, midY - height / 2, titleW, height);
     if (!CGRectEqualToRect(title.frame, titleFrame)) title.frame = titleFrame;
     CGFloat patchH = patch.bounds.size.height;
