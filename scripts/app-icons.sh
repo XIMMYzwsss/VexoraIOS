@@ -80,7 +80,15 @@ for SUFFIX in "" 2 3 4 5 6 7 8; do
 done
 [ "$MERGED" = 1 ] || skip "every name collided with one of Spotify's"
 xcrun assetutil -U "$WORK/merged.car" -o "$WORK/indexed.car" >/dev/null
-xcrun assetutil -Z "$WORK/indexed.car" >/dev/null || skip "the merged catalog did not validate"
+# Xcode 26.3's assetutil -Z reports missing CSI signatures on Liquid Glass icon stacks even when the
+# names are in the catalog, so a failed -Z is not enough to drop the icons.
+if ! xcrun assetutil -Z "$WORK/indexed.car" >/dev/null 2>"$WORK/validate.log"; then
+  if ! xcrun assetutil --info "$WORK/indexed.car" 2>/dev/null | grep -q 'SGAppIconVexoraSpotify' \
+     && ! grep -a -q 'SGAppIconVexoraSpotify' "$WORK/indexed.car"; then
+    skip "the merged catalog did not validate"
+  fi
+  echo "    catalog validation warned; alternate icons are present"
+fi
 mv "$WORK/indexed.car" "$CAR"
 
 python3 - "$PLIST" "$SUFFIX" "${NAMES[@]}" <<'EOF'

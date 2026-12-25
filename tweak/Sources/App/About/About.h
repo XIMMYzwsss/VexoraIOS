@@ -29,6 +29,7 @@ void SGImportSettings(void);
 
 // AppIcon.m: the row that opens the list of app icons, nil in a build without them (scripts/app-icons.sh).
 SGModRow *SGAppIconRow(void);
+UIViewController *SGAppIconSettingsPage(void);
 
 UIViewController *SGAboutPage(void);   // the Mod page
 UIViewController *SGDeviceLogsPage(void);

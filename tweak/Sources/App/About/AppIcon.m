@@ -135,10 +135,14 @@ static UIImage *preview(NSString *file) {
 
 @end
 
+UIViewController *SGAppIconSettingsPage(void) {
+    return [SGAppIconPage new];
+}
+
 SGModRow *SGAppIconRow(void) {
     if (availableFiles().count < 2) return nil;
     if (@available(iOS 26.0, *)) {
-        SGModRow *row = SGPageRow(@"App icon", ^UIViewController *{ return [SGAppIconPage new]; });
+        SGModRow *row = SGPageRow(@"App icon", ^UIViewController *{ return SGAppIconSettingsPage(); });
         row.value = ^NSString *{ return titleOf(currentFile()); };
         return row;
     }

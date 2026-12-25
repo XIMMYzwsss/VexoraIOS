@@ -44,7 +44,7 @@ static const CGFloat kTitleGap = 12;           // between the title and the cont
 static const CGFloat kTitleFade = 20;          // over how much of its end a title too long to fit fades out
 static const CGFloat kThumbTop = 8;            // below the top of the artwork band
 static const CGFloat kLyricsTop = 20;          // between the title row and the first line
-static const CGFloat kLyricsBottom = 16;       // above the progress bar and the controls
+static const CGFloat kLyricsBottom = 28;       // above the progress bar while the controls are up
 // The lines are a surface arriving, not something moving: they come up from just under full size as the
 // room for them opens, and go at once when it closes. An exit the eye waits through reads as a stall.
 // A track that changes while the lines are up has this long to bring its own before they are put away. A
@@ -322,6 +322,9 @@ static CGFloat lyricsChromeTop(UIView *host, CGRect bar) {
             break;
         }
     });
+    static char kSliderKey;
+    UIView *slider = SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
+    if (slider && slider.bounds.size.height > 1) top = MIN(top, CGRectGetMinY(untransformed(slider, host)));
     return top;
 }
 
@@ -535,10 +538,12 @@ static void fadeControls(BOOL faded) {
     }
 }
 
-// The lines stay above the controls even after those fade, so the text never enters that band.
+// Where the lines go on their own: from where they start under the title row down to the bottom of the
+// safe area, over the controls that faded.
 static CGRect aloneStage(UIView *host, SGRLyricsLayout l) {
-    (void)host;
-    return l.stage;
+    CGRect safe = UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets);
+    return CGRectMake(CGRectGetMinX(l.stage), CGRectGetMinY(l.stage), l.stage.size.width,
+                      CGRectGetMaxY(safe) - kLyricsBottom - CGRectGetMinY(l.stage));
 }
 
 // The lines' tap seeks, so it is off while they are alone. Back on a turn of the run loop later: the tap
