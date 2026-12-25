@@ -90,6 +90,8 @@ UIView *SGRPlayerMakeLyricsWash(void) {
     field.fills = NO;
     field.fluid = YES;
     field.fluidOpacity = 1;
+    field.opaque = YES;
+    field.backgroundColor = UIColor.blackColor;
     field.motionHeld = !SGPlayerIsPlaying();
     return field;
 }
@@ -98,10 +100,14 @@ void SGRPlayerPaintLyricsWash(UIView *wash) {
     if (![wash isKindOfClass:SGRArtworkField.class]) return;
     SGRArtworkField *field = (SGRArtworkField *)wash;
     field.fluid = YES;
+    field.fluidOpacity = 1;
+    field.hidden = NO;
+    field.alpha = 1;
     field.motionHeld = !SGPlayerIsPlaying();
     NSString *identity = nil;
     UIImage *art = SGRNowPlayingArtwork(NULL, &identity);
     if (art) [field setArtwork:art identity:identity animated:field.window != nil];
+    else [field refreshStyleAnimated:NO];
 }
 
 static UIView *unitIn(UIView *host, NSString *name) {
@@ -177,10 +183,7 @@ static void placeLyricsWash(UIView *host) {
     wash.frame = host.bounds;
     wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     if (wash.superview != host) [host addSubview:wash];
-    UIView *anchor = SGRPlayerField();
-    while (anchor.superview && anchor.superview != host) anchor = anchor.superview;
-    if (anchor.superview == host) [host insertSubview:wash aboveSubview:anchor];
-    else [host insertSubview:wash atIndex:0];
+    [host bringSubviewToFront:wash];
     [wash setNeedsLayout];
     [wash layoutIfNeeded];
     raisePlayerChrome(host);

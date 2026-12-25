@@ -342,9 +342,11 @@ static UIImage *trippyCover(UIImage *image) {
 
     CGFloat maxLum = MAX(lumByte(colorA.r, colorA.g, colorA.b), hasSecond ? lumByte(colorB.r, colorB.g, colorB.b) : 0);
     CGFloat brightFactor = MIN(1, MAX(0, (maxLum - 95) / 145));
-    CGFloat brightness = (0.51 - brightFactor * 0.06) * (SGRFluidValue(SGRFluidBrightness) / 100.0);
-    CGFloat saturation = 1.14 * (SGRFluidValue(SGRFluidSaturation) / 150.0);
-    CGFloat blurRatio = MAX(0.04, 0.095 - brightFactor * 0.025) * (SGRFluidValue(SGRFluidBlur) / 8.0);
+    // Keep the two cover colors bright enough to read on a phone. The desktop pass darkened twice
+    // (texture then shader) and disappeared behind the lyrics.
+    CGFloat brightness = (0.92 - brightFactor * 0.08) * (SGRFluidValue(SGRFluidBrightness) / 100.0);
+    CGFloat saturation = 1.28 * (SGRFluidValue(SGRFluidSaturation) / 150.0);
+    CGFloat blurRatio = MAX(0.03, 0.055 - brightFactor * 0.015) * (SGRFluidValue(SGRFluidBlur) / 8.0);
 
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef ctx = CGBitmapContextCreate(src, (size_t)w, (size_t)h, 8, (size_t)w * 4, space,
@@ -362,7 +364,7 @@ static UIImage *trippyCover(UIImage *image) {
                                                       withInputParameters:@{kCIInputRadiusKey: @(radius)}];
     CIImage *colored = [blurred imageByApplyingFilter:@"CIColorControls" withInputParameters:@{
         kCIInputSaturationKey: @(saturation),
-        kCIInputBrightnessKey: @(brightness - 1)
+        kCIInputBrightnessKey: @((brightness - 1) * 0.35)
     }];
     static CIContext *ci;
     static dispatch_once_t once;
@@ -415,7 +417,7 @@ static NSString *const kFluidShader =
     "  float2 flowB = fluidWarp(float2(p.y, p.x) + 0.35, t * 0.85 + 3.2, u.warp);\n"
     "  float2 uvA = mirrorUv(p + flowA);\n"
     "  float2 uvB = mirrorUv(float2(1.0 - p.y, 1.0 - p.x) + flowB * 1.15 + float2(0.32, 0.21));\n"
-    "  float3 col = mix(image.sample(s, uvA).rgb, image.sample(s, uvB).rgb, 0.40) * 0.51;\n"
+    "  float3 col = mix(image.sample(s, uvA).rgb, image.sample(s, uvB).rgb, 0.40) * 0.86;\n"
     "  return float4(clamp(col, 0.0, 1.0), 1.0);\n"
     "}\n";
 

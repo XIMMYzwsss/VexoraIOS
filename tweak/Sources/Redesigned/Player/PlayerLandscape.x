@@ -79,6 +79,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.blackColor;
+    self.view.opaque = YES;
 
     // Lyrics sit on Trippy Cover, the same moving artwork as portrait lyrics.
     _wash = SGRPlayerMakeLyricsWash();
