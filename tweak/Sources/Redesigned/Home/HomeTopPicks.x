@@ -234,7 +234,7 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
         sg_topPath = attributes.indexPath;
         [sg_pageLayout invalidateLayout];
     }
-    BOOL large = SGFlag(SGRKeyHomeTopPicks, NO) && index == sg_topIndex;
+    BOOL large = SGFlag(SGRKeyHomeTopPicks, YES) && index == sg_topIndex;
     BOOL was = objc_getAssociatedObject(layout, &kLargeKey) != nil;
     // The shelf's height as Spotify sizes it, from a measuring before it was large.
     if (!was) objc_setAssociatedObject(layout, &kNaturalKey, @(result.size.height), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -356,7 +356,7 @@ static void paintAura(UICollectionView *list, UIColor *color) {
 }
 
 static void followAlbum(UICollectionView *shelf) {
-    if (SGFlag(SGRKeyHomeTopPicks, NO)) pokeCards(shelf);
+    if (SGFlag(SGRKeyHomeTopPicks, YES)) pokeCards(shelf);
     if (!SGRHomeGlassStyle()) return;
     UICollectionView *list = pageListOf(shelf);
     if (!list) return;
@@ -418,6 +418,6 @@ static void followAlbum(UICollectionView *shelf) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI() || (!SGRHomeGlassStyle() && !SGFlag(SGRKeyHomeTopPicks, NO))) return;
+    if (!SGRedesignedUI() || (!SGRHomeGlassStyle() && !SGFlag(SGRKeyHomeTopPicks, YES))) return;
     %init;
 }

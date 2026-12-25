@@ -156,6 +156,32 @@ void SGRComposeTabBar(UIView *tabBar) {
     }
     if (sg_stockOrder && ![sg_stockOrder isEqualToArray:SGRNavbarStock()]) SGRSetNavbarStock(sg_stockOrder);
 
+    // The Navbar page is gone: Home, Search, Your Library and Create, in that order.
+    SGSetEnabled(SGRKeyNavbar, YES);
+    SGSetEnabled(SGRKeyNavbarHideLabels, YES);
+    SGSetEnabled(SGRKeyNavbarAppleIcons, YES);
+    NSMutableArray<NSDictionary *> *forced = [NSMutableArray array];
+    NSMutableArray<NSString *> *removed = [NSMutableArray array];
+    NSMutableSet<NSString *> *kept = [NSMutableSet set];
+    for (NSString *want in @[@"home", @"search", @"your library", @"create"]) {
+        for (NSString *ident in sg_stockOrder) {
+            NSString *low = ident.lowercaseString;
+            BOOL match = [low isEqualToString:want]
+                || ([want isEqualToString:@"your library"] && [low containsString:@"library"] && ![low containsString:@"liked"]);
+            if (!match || [kept containsObject:ident]) continue;
+            [forced addObject:@{SGRNavbarID: ident, SGRNavbarTitle: ident, SGRNavbarHidden: @NO}];
+            [kept addObject:ident];
+            break;
+        }
+    }
+    for (NSString *ident in sg_stockOrder) {
+        if (![kept containsObject:ident]) [removed addObject:ident];
+    }
+    if (forced.count && (![forced isEqualToArray:SGRNavbarLayout()] || ![removed isEqualToArray:SGRNavbarRemovedStock()])) {
+        SGRSetNavbarLayout(forced);
+        SGRSetNavbarRemovedStock(removed);
+    }
+
     NSMutableDictionary<NSString *, SGRTabItemView *> *custom = customItems(stack);
     NSMutableArray<UIView *> *wanted = [NSMutableArray array];
     NSMutableSet<NSString *> *placed = [NSMutableSet set];

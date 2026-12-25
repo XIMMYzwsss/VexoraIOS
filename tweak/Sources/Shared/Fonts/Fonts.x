@@ -144,7 +144,7 @@ static CGFloat fitScale(UIFontWeight weight) {
 %end
 
 SGAppFont SGAppFontChosen(void) {
-    NSInteger font = SGInt(SGKeyAppFont, SGAppFontSpotify);
+    NSInteger font = SGInt(SGKeyAppFont, SGAppFontSystem);
     return font >= SGAppFontSpotify && font <= SGAppFontFamily ? font : SGAppFontSpotify;
 }
 

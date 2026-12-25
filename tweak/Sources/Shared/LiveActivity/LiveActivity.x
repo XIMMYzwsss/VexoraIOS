@@ -237,45 +237,24 @@ static void runAction(NSString *action) {
 }
 
 void SGSetLiveActivityEnabled(BOOL on) {
+    (void)on;
     if (@available(iOS 17.0, *)) {
         [sg_timer invalidate];
         sg_timer = nil;
         sg_shown = nil;
         sg_lastStart = nil;
         clearSleepTimer();
-        if (!on) {
-            [SGLiveActivityBridge end];
-            SGLog(@"live activity: off");
-            return;
-        }
-        static dispatch_once_t observing;
-        dispatch_once(&observing, ^{
-            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-            [center addObserverForName:@"SGLiveActivityPlay" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-                if ([note.object isKindOfClass:NSString.class]) playQueued(note.object);
-            }];
-            // The new state goes out at once rather than on the next tick, the card being slow enough to redraw.
-            [center addObserverForName:@"SGLiveActivityAction" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-                if (![note.object isKindOfClass:NSString.class]) return;
-                runAction(note.object);
-                if (sg_timer) tick();
-            }];
-        });
-        startTimer(kTick);
-        SGLog(@"live activity: on");
+        [SGLiveActivityBridge end];
+        SGLog(@"live activity: off");
     }
 }
 
 %ctor {
     if (@available(iOS 17.0, *)) {
         // It was the redesign's alone until it moved to Shared/; whoever had it on keeps it on.
-        SGMigrateKey(SGKeyLiveActivityWas, SGKeyLiveActivity);
-        SGMigrateKey(SGKeyLiveActivityViewWas, SGKeyLiveActivityView);
-        BOOL on = SGFlag(SGKeyLiveActivity, NO);
-        // Off, one left from a launch before the switch went off is ended.
+        SGSetEnabled(SGKeyLiveActivity, NO);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (on) SGSetLiveActivityEnabled(YES);
-            else [SGLiveActivityBridge end];
+            SGSetLiveActivityEnabled(NO);
         });
     }
 }

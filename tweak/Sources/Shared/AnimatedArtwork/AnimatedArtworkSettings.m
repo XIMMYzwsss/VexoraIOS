@@ -32,7 +32,7 @@ SGLockArtwork SGLockScreenArtwork(void) {
                 if (legacy.count) [store setObject:legacy forKey:SGKeyMotionSources];
             }
         });
-        NSInteger mode = SGInt(SGKeyFullScreenArtwork, SGLockArtworkOff);
+        NSInteger mode = SGInt(SGKeyFullScreenArtwork, SGLockArtworkMotionFill);
         if (mode < SGLockArtworkOff || mode > SGLockArtworkMotionFill) return SGLockArtworkOff;
         return (SGLockArtwork)mode;
     }

@@ -44,7 +44,7 @@ static const CGFloat kTitleGap = 12;           // between the title and the cont
 static const CGFloat kTitleFade = 20;          // over how much of its end a title too long to fit fades out
 static const CGFloat kThumbTop = 8;            // below the top of the artwork band
 static const CGFloat kLyricsTop = 20;          // between the title row and the first line
-static const CGFloat kLyricsBottom = 8;        // above the progress bar
+static const CGFloat kLyricsBottom = 16;       // above the progress bar and the controls
 // The lines are a surface arriving, not something moving: they come up from just under full size as the
 // room for them opens, and go at once when it closes. An exit the eye waits through reads as a stall.
 // A track that changes while the lines are up has this long to bring its own before they are put away. A
@@ -230,6 +230,7 @@ static void placeLyricsWash(UIView *host) {
     _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_thumb addSubview:_cover];
     _stage = [[UIView alloc] initWithFrame:CGRectZero];
+    _stage.clipsToBounds = YES;
     [self addSubview:_stage];
     [self addSubview:_thumb];
     return self;
@@ -302,6 +303,28 @@ static CGRect untransformed(UIView *view, UIView *host) {
     return CGRectOffset(frame, -t.tx, -t.ty);
 }
 
+// The top of the progress bar, transport and footer: lyric text stays above this band.
+static CGFloat lyricsChromeTop(UIView *host, CGRect bar) {
+    __block CGFloat top = CGRectGetMinY(bar);
+    static NSArray<NSString *> *names;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        names = @[@"DurationElementUnit", @"PlaybackControlsElementsUnit", @"FooterElementsUnit"];
+    });
+    SGForEachView(host, ^(UIView *view) {
+        UIResponder *owner = view.nextResponder;
+        if (![owner isKindOfClass:UIViewController.class] || ((UIViewController *)owner).viewIfLoaded != view) return;
+        if (view.hidden || view.alpha < 0.01 || view.bounds.size.height < 1) return;
+        NSString *name = NSStringFromClass(owner.class);
+        for (NSString *unit in names) {
+            if (![name hasSuffix:unit]) continue;
+            top = MIN(top, CGRectGetMinY(untransformed(view, host)));
+            break;
+        }
+    });
+    return top;
+}
+
 static SGRLyricsLayout layoutIn(UIView *host) {
     SGRLyricsLayout l = {0};
     UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
@@ -318,7 +341,8 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     l.lift = top - CGRectGetMinY(row);
     l.shift = title ? kThumbSide + kThumbGap : 0;
     CGFloat lines = MAX(CGRectGetMaxY(l.thumb), top + row.size.height) + kLyricsTop;
-    l.stage = CGRectMake(CGRectGetMinX(area), lines, area.size.width, CGRectGetMinY(bar) - kLyricsBottom - lines);
+    CGFloat floor = lyricsChromeTop(host, bar);
+    l.stage = CGRectMake(CGRectGetMinX(area), lines, area.size.width, floor - kLyricsBottom - lines);
     l.ok = l.stage.size.height > kLivingHeight / 2 && l.lift < 0;
     return l;
 }
@@ -430,7 +454,9 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
     plate.center = CGPointMake(CGRectGetMidX(overlay.thumb.bounds), CGRectGetMidY(overlay.thumb.bounds));
     overlay.stage.bounds = (CGRect){CGPointZero, stage.size};
     overlay.stage.center = CGPointMake(CGRectGetMidX(stage), CGRectGetMidY(stage));
+    overlay.stage.clipsToBounds = YES;
     overlay.lyrics.frame = overlay.stage.bounds;
+    overlay.lyrics.clipsToBounds = YES;
     overlay.lyrics.extrasEnabled = SGEnabled(SGRKeyPlayerTranslateButton);
     syncSingControl(overlay);
 }
@@ -509,12 +535,10 @@ static void fadeControls(BOOL faded) {
     }
 }
 
-// Where the lines go on their own: from where they start under the title row down to the bottom of the
-// safe area, over the controls that faded.
+// The lines stay above the controls even after those fade, so the text never enters that band.
 static CGRect aloneStage(UIView *host, SGRLyricsLayout l) {
-    CGRect safe = UIEdgeInsetsInsetRect(host.bounds, host.safeAreaInsets);
-    return CGRectMake(CGRectGetMinX(l.stage), CGRectGetMinY(l.stage), l.stage.size.width,
-                      CGRectGetMaxY(safe) - kLyricsBottom - CGRectGetMinY(l.stage));
+    (void)host;
+    return l.stage;
 }
 
 // The lines' tap seeks, so it is off while they are alone. Back on a turn of the run loop later: the tap
