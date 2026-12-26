@@ -1,6 +1,5 @@
 #import <CoreImage/CoreImage.h>
 #import <Metal/Metal.h>
-#import <QuartzCore/CAMetalLayer.h>
 #import <math.h>
 #import <simd/simd.h>
 #import "Core/SGCore.h"
@@ -429,12 +428,12 @@ static NSString *const kFluidShader =
 @end
 
 @implementation SGRFluidLayer {
-    CAMetalLayer *_metal;
     CALayer *_fallback;
     id<MTLDevice> _device;
     id<MTLCommandQueue> _queue;
     id<MTLRenderPipelineState> _pipeline;
     id<MTLTexture> _texture;
+    id<MTLTexture> _target;
     UIImage *_source;
     NSUInteger _generation;
     BOOL _moving;
@@ -442,12 +441,14 @@ static NSString *const kFluidShader =
     CADisplayLink *_link;
     SGRFluidTicker *_ticker;
     CGSize _imageSize;
+    NSUInteger _targetW, _targetH;
 }
 
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     self.masksToBounds = YES;
     self.backgroundColor = UIColor.blackColor.CGColor;
+    self.contentsGravity = kCAGravityResizeAspectFill;
     _fallback = [CALayer layer];
     _fallback.contentsGravity = kCAGravityResizeAspectFill;
     [self addSublayer:_fallback];
@@ -475,12 +476,6 @@ static NSString *const kFluidShader =
     _pipeline = [_device newRenderPipelineStateWithDescriptor:desc error:&error];
     if (!_pipeline) return;
     _queue = [_device newCommandQueue];
-    _metal = [CAMetalLayer layer];
-    _metal.device = _device;
-    _metal.pixelFormat = MTLPixelFormatBGRA8Unorm;
-    _metal.framebufferOnly = YES;
-    _metal.opaque = YES;
-    [self addSublayer:_metal];
 }
 
 - (void)settingsChanged {
@@ -505,12 +500,6 @@ static NSString *const kFluidShader =
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _fallback.frame = bounds;
-    if (_metal) {
-        _metal.frame = bounds;
-        CGFloat scale = self.contentsScale > 0 ? self.contentsScale : UIScreen.mainScreen.scale;
-        _metal.contentsScale = scale;
-        _metal.drawableSize = CGSizeMake(MAX(1, bounds.size.width * scale), MAX(1, bounds.size.height * scale));
-    }
     [CATransaction commit];
     [self drawFrame];
 }
@@ -533,11 +522,9 @@ static NSString *const kFluidShader =
 
 - (void)show:(UIImage *)image {
     _fallback.contents = (__bridge id)image.CGImage;
+    _fallback.hidden = NO;
     _imageSize = image.size;
-    if (!_device || !image.CGImage) {
-        _metal.hidden = YES;
-        return;
-    }
+    if (!_device || !image.CGImage) return;
     CGImageRef cg = image.CGImage;
     size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
     if (w < 1 || h < 1) return;
@@ -556,8 +543,6 @@ static NSString *const kFluidShader =
     _texture = [_device newTextureWithDescriptor:desc];
     [_texture replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:pixels bytesPerRow:w * 4];
     free(pixels);
-    _metal.hidden = NO;
-    _fallback.hidden = YES;
     [self drawFrame];
 }
 
@@ -597,18 +582,36 @@ static NSString *const kFluidShader =
 }
 
 - (void)drawFrame {
-    if (!_metal || !_pipeline || !_texture || !_queue) return;
-    id<CAMetalDrawable> drawable = [_metal nextDrawable];
-    if (!drawable) return;
-    CGSize size = _metal.drawableSize;
+    if (!_pipeline || !_texture || !_queue || !_device) return;
+    CGRect bounds = self.bounds;
+    if (bounds.size.width < 2 || bounds.size.height < 2) return;
+    CGFloat scale = self.contentsScale > 0 ? self.contentsScale : UIScreen.mainScreen.scale;
+    NSUInteger w = (NSUInteger)MAX(2, lround(bounds.size.width * scale * 0.5));
+    NSUInteger h = (NSUInteger)MAX(2, lround(bounds.size.height * scale * 0.5));
+    NSUInteger longer = MAX(w, h);
+    if (longer > 720) {
+        CGFloat shrink = 720.0 / longer;
+        w = MAX(2, (NSUInteger)lround(w * shrink));
+        h = MAX(2, (NSUInteger)lround(h * shrink));
+    }
+    if (!_target || _targetW != w || _targetH != h) {
+        MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                                                     width:w height:h mipmapped:NO];
+        desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+        desc.storageMode = MTLStorageModeShared;
+        _target = [_device newTextureWithDescriptor:desc];
+        _targetW = w;
+        _targetH = h;
+    }
+    if (!_target) return;
     SGRFluidUniforms u = {
-        .resolution = {(float)size.width, (float)size.height},
+        .resolution = {(float)w, (float)h},
         .imageSize = {(float)MAX(_imageSize.width, 1), (float)MAX(_imageSize.height, 1)},
         .time = (float)_phase,
         .warp = (float)(SGRFluidValue(SGRFluidWarp) / 100.0),
     };
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
-    pass.colorAttachments[0].texture = drawable.texture;
+    pass.colorAttachments[0].texture = _target;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
@@ -619,8 +622,26 @@ static NSString *const kFluidShader =
     [enc setFragmentBytes:&u length:sizeof(u) atIndex:0];
     [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
     [enc endEncoding];
-    [cmd presentDrawable:drawable];
     [cmd commit];
+    [cmd waitUntilCompleted];
+    size_t bytesPerRow = w * 4;
+    uint8_t *pixels = malloc(bytesPerRow * h);
+    if (!pixels) return;
+    [_target getBytes:pixels bytesPerRow:bytesPerRow fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(pixels, w, h, 8, bytesPerRow, space,
+                                             kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(space);
+    CGImageRef image = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+    if (ctx) CGContextRelease(ctx);
+    free(pixels);
+    if (!image) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.contents = (__bridge id)image;
+    _fallback.hidden = YES;
+    [CATransaction commit];
+    CGImageRelease(image);
 }
 
 @end

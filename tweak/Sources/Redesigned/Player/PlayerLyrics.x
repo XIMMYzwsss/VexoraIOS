@@ -171,12 +171,18 @@ static void placeLyricsWash(UIView *host) {
         objc_setAssociatedObject(host, &kWashKey, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     wash.hidden = NO;
+    wash.alpha = 1;
     wash.clipsToBounds = YES;
     SGRPlayerPaintLyricsWash(wash);
     wash.frame = host.bounds;
     wash.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    if (wash.superview != host) [host insertSubview:wash atIndex:0];
-    else [host sendSubviewToBack:wash];
+    if (wash.superview != host) [host addSubview:wash];
+    UIView *anchor = SGRPlayerField();
+    while (anchor.superview && anchor.superview != host) anchor = anchor.superview;
+    if (anchor.superview == host) [host insertSubview:wash aboveSubview:anchor];
+    else [host insertSubview:wash atIndex:0];
+    [wash setNeedsLayout];
+    [wash layoutIfNeeded];
     raisePlayerChrome(host);
     UIView *overlay = objc_getAssociatedObject(host, &kOverlayKey);
     if (overlay.superview == host) {
