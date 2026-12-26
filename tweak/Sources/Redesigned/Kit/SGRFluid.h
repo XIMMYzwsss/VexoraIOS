@@ -1,15 +1,10 @@
-// Fluid artwork: the cover itself, blurred and slowly warped behind the player. Four copies of a
-// blurred, saturated cover, each far larger than the screen, turn about different centers at different
-// speeds, two each way; where they overlap the picture seems to flow. A shade over the bottom keeps the
-// controls legible.
-//
-// Like SGRFlow.h it is all Core Animation: repeating rotations the render server plays, nothing drawn
-// per frame by the app. Stopping holds every copy where it is, and starting again carries on from there.
+// Fluid artwork: Vexora PC's Trippy Cover. The cover is reduced to two colors plus black, painted as a
+// warped voronoi field, then drawn through the same fluid warp the desktop WebGL background uses.
 //
 // The Player page tunes it with five sliders (Redesigned/Player/PlayerSettings.m), stored as whole numbers under
 // spotifyglass.redesign.fluid.<speed|warp|blur|saturation|brightness>. Every layer follows a change at once.
 //
-// Threading: main thread only; the blur runs off it.
+// Threading: main thread only; the trippy texture is built off it.
 #import <UIKit/UIKit.h>
 
 typedef NS_ENUM(NSInteger, SGRFluidSetting) {

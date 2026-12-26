@@ -25,11 +25,11 @@
 
 static const CGFloat kMargin = 24, kRowTighten = 2;
 static const CGFloat kCompactMargin = 24, kCompactGap = 6;   // the preview under the player's cover: tighter room, a peek of the next line
-static const CGFloat kDimAlpha = 0.3;
+static const CGFloat kDimAlpha = 0.45;   // Vexora PC: unsung words sit at 45% white
 static BOOL sg_outline, sg_vexoraGlow;
 
 static CGFloat dimAlpha(void) {
-    return sg_vexoraGlow ? 0.42 : kDimAlpha;
+    return kDimAlpha;
 }
 
 // The animation chosen on the Lyrics page (SGRLyricsAnimation), read for every view when the look changes.
@@ -129,7 +129,7 @@ static UIColor *dimFromLit(UIColor *lit) {
 static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect frame, BOOL rightToLeft, BOOL outlined, BOOL lit) {
     UILabel *label = [[UILabel alloc] initWithFrame:frame];
     if (!text) text = @"";
-    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     if (!color) color = UIColor.whiteColor;
     label.font = font;
     BOOL vexoraLit = sg_vexoraGlow && lit;
@@ -159,7 +159,7 @@ static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect f
 // The desktop Vexora lyrics glow: three white blurs (8 / 20 / 36 pt) under a sharp white line.
 static UIView *vexoraHalo(NSString *text, UIFont *font, CGRect bounds, BOOL rightToLeft) {
     if (!text) text = @"";
-    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     UIView *box = [[UIView alloc] initWithFrame:bounds];
     box.userInteractionEnabled = NO;
     box.clipsToBounds = NO;
@@ -191,7 +191,7 @@ static UIView *vexoraHalo(NSString *text, UIFont *font, CGRect bounds, BOOL righ
 // The lit word as one label per letter, so each can rise and glow on its own as the sweep reaches it.
 static UIView *letterHost(NSString *text, UIFont *font, UIColor *litColor, CGRect bounds, NSArray<UILabel *> **out) {
     if (!text) text = @"";
-    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     if (!litColor) litColor = UIColor.whiteColor;
     UIView *host = [[UIView alloc] initWithFrame:bounds];
     NSMutableArray<UILabel *> *letters = [NSMutableArray array];
@@ -237,7 +237,7 @@ static UIView *letterHost(NSString *text, UIFont *font, UIColor *litColor, CGRec
 
 - (instancetype)initWithWord:(SGKaraokeWord *)word font:(UIFont *)font rightToLeft:(BOOL)rightToLeft litColor:(UIColor *)litColor {
     NSString *text = word.text ?: @"";
-    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    if (!font) font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     if (!litColor) litColor = UIColor.whiteColor;
     CGSize size = [text sizeWithAttributes:@{NSFontAttributeName: font}];
     self = [super initWithFrame:CGRectMake(0, 0, ceil(size.width), ceil(font.lineHeight))];
@@ -370,14 +370,14 @@ static const CGFloat kSecondShare = 0.67, kThirdShare = 0.54;
         SGRLyricsText text = order[place].integerValue;
         if ((text == SGRLyricsTextPronunciation && !pronunciation) || (text == SGRLyricsTextTranslation && !translation)) continue;
         CGFloat points = shown.count ? sizes[place] : size;
-        UIFont *font = SGRLyricsFont(points, text == SGRLyricsTextTranslation ? UIFontWeightSemibold : UIFontWeightBold);
+        UIFont *font = SGRLyricsFont(points, UIFontWeightSemibold);
         if (text == SGRLyricsTextLyrics) _lyrics = font;
         else if (text == SGRLyricsTextPronunciation) _pronunciation = font;
         else _translation = font;
         [shown addObject:@(text)];
     }
     if (!_lyrics) {   // an order without the lyrics in it is not one to trust
-        _lyrics = SGRLyricsFont(size, UIFontWeightBold);
+        _lyrics = SGRLyricsFont(size, UIFontWeightSemibold);
         [shown insertObject:@(SGRLyricsTextLyrics) atIndex:0];
     }
     _order = shown;
@@ -386,8 +386,8 @@ static const CGFloat kSecondShare = 0.67, kThirdShare = 0.54;
 
 - (SGRKaraokeStyle *)backing {
     SGRKaraokeStyle *backing = [SGRKaraokeStyle new];
-    backing->_lyrics = SGRLyricsFont(round(_lyrics.pointSize * kBackingScale), UIFontWeightBold);
-    if (_pronunciation) backing->_pronunciation = SGRLyricsFont(round(_pronunciation.pointSize * kBackingScale), UIFontWeightBold);
+    backing->_lyrics = SGRLyricsFont(round(_lyrics.pointSize * kBackingScale), UIFontWeightSemibold);
+    if (_pronunciation) backing->_pronunciation = SGRLyricsFont(round(_pronunciation.pointSize * kBackingScale), UIFontWeightSemibold);
     NSMutableArray<NSNumber *> *order = [_order mutableCopy];
     [order removeObject:@(SGRLyricsTextTranslation)];
     backing->_order = order;
@@ -834,7 +834,7 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     BOOL backing = under != nil;
     SGRKaraokeLayout *layout = layOut(line, width, style, backing ? under.right : -1);
     _right = layout.right;
-    UIColor *lit = SGRLyricsColorForLineAtIndex(MAX(0, (NSUInteger)lineIndex), MAX(1, lineCount));
+    UIColor *lit = UIColor.whiteColor;
     NSMutableArray<SGRKaraokeSweep *> *sweeps = [NSMutableArray array];
     SGRKaraokeSweep *sung = [self sweepOf:line.words font:style.lyrics UIColor:lit frames:layout.lyricFrames offsets:layout.lyricOffsets
                                 wholeFrom:wholeFrom(line, sweepsEstimates)];
@@ -1339,8 +1339,7 @@ typedef struct {
     sgStagger = motion.stagger;
     sgWholeFade = motion.fade;
     sg_outline = SGRLyricsOutlineEnabled();
-    sg_vexoraGlow = SGRLyricsVexoraLookActive();
-    if (sg_vexoraGlow) sgGlowGain = MAX(sgGlowGain, 1.35);
+    sg_vexoraGlow = NO;   // Vexora PC words have no glow; sung text is plain white
     if (!_compact) {
         _fontSize = look.size;
         _lineGap = look.spacing;
@@ -1390,12 +1389,12 @@ typedef struct {
 - (void)coverChanged {
     if (!_compact) [self layoutFullscreenBackdrop];
     [self outlineCredit];
-    if (SGRLyricsColorModeNow() == SGRLyricsColorModeCover || SGRLyricsOutlineEnabled()) [self restyle];
+    if (SGRLyricsOutlineEnabled()) [self restyle];
 }
 
 - (void)lookChanged {
     [self applyLook];
-    _font = SGRLyricsFont(_fontSize, UIFontWeightBold);
+    _font = SGRLyricsFont(_fontSize, UIFontWeightSemibold);
     [self outlineCredit];
     if (!_lines || _builtWidth <= 0) return;
     _sightArrangement = NSUIntegerMax;
@@ -1875,7 +1874,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     _builtWidth = self.bounds.size.width;
     CGFloat width = _builtWidth - 2 * _margin;
     if (width <= 0) return;
-    _font = SGRLyricsFont(_fontSize, UIFontWeightBold);
+    _font = SGRLyricsFont(_fontSize, UIFontWeightSemibold);
     SGRKaraokeStyle *style = _style = [self styleNow];
     NSArray<SGKaraokeLine *> *lines = _lines;
     CGFloat gap = _lineGap;
@@ -2501,7 +2500,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     }
     if (fabs(size - _fontSize) < 0.5) return;
     _fontSize = size;
-    _font = SGRLyricsFont(_fontSize, UIFontWeightBold);
+    _font = SGRLyricsFont(_fontSize, UIFontWeightSemibold);
     if (_lines && _tops) [self restyle];
 }
 

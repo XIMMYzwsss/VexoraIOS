@@ -225,16 +225,6 @@ void SGRRefreshLyricsChromeButton(UIButton *button) {
     [button setImage:outlinedSymbol(symbol, size.doubleValue, weight.integerValue) forState:UIControlStateNormal];
 }
 
-// The cover read stays as the desktop app's. Lyrics text gets a stronger version of that color.
-static UIColor *moreVibrant(UIColor *color) {
-    CGFloat h = 0, s = 0, b = 0, a = 0;
-    if (![color getHue:&h saturation:&s brightness:&b alpha:&a]) return color;
-    if (s < 0.08) return [UIColor colorWithHue:h saturation:s brightness:MIN(1, MAX(b, 0.72)) alpha:1];
-    s = MIN(1, s * 1.35 + 0.08);
-    b = b < 0.62 ? MIN(1, 0.62 + (0.62 - b) * 0.2) : MIN(1, b * 1.05);
-    return [UIColor colorWithHue:h saturation:s brightness:b alpha:1];
-}
-
 static NSInteger lyricsTextRGB(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     if ([store objectForKey:SGRKeyLyricsColor] != nil) return storedRGB(SGRKeyLyricsColor);
@@ -421,8 +411,7 @@ void SGRSetLyricsColorMode(SGRLyricsColorMode mode, id changer) {
 }
 
 UIColor *SGRLyricsTextColor(void) {
-    if (SGRLyricsColorModeNow() == SGRLyricsColorModeCover) return moreVibrant(SGRLyricsCoverColor());
-    return colorFromRGB(lyricsTextRGB());
+    return UIColor.whiteColor;
 }
 
 NSString *SGRLyricsTextColorLabel(void) {
