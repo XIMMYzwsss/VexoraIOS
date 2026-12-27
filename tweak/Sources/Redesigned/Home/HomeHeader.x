@@ -205,7 +205,7 @@ static void layoutHeader(UIViewController *page) {
 
     static Class faceClass;
     if (!faceClass) faceClass = NSClassFromString(@"_TtC29ListeningActivity_ElementsKit21AdaptiveFaceContainer");
-    UIView *face = nil;
+    __block UIView *face = nil;
     for (UIView *part in stack.arrangedSubviews) {
         BOOL isFace = (faceClass && [part isKindOfClass:faceClass])
             || [NSStringFromClass(part.class) containsString:@"AdaptiveFace"]

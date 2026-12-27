@@ -88,7 +88,7 @@ static void layoutHeader(UIStackView *row) {
 
     static Class faceClass;
     if (!faceClass) faceClass = NSClassFromString(@"_TtC29ListeningActivity_ElementsKit21AdaptiveFaceContainer");
-    UIView *face = nil;
+    __block UIView *face = nil;
     NSString *text = titleText(row);
     for (UIView *part in row.arrangedSubviews) {
         BOOL isFace = (faceClass && [part isKindOfClass:faceClass])
