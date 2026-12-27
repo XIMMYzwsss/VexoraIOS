@@ -207,15 +207,36 @@ static void layoutHeader(UIViewController *page) {
     if (!faceClass) faceClass = NSClassFromString(@"_TtC29ListeningActivity_ElementsKit21AdaptiveFaceContainer");
     UIView *face = nil;
     for (UIView *part in stack.arrangedSubviews) {
-        if (faceClass && [part isKindOfClass:faceClass]) face = part;
+        BOOL isFace = (faceClass && [part isKindOfClass:faceClass])
+            || [NSStringFromClass(part.class) containsString:@"AdaptiveFace"]
+            || [part.accessibilityIdentifier isEqualToString:@"Components.UI.SideDrawerButton"];
+        if (isFace) face = part;
         else vanish(part);
     }
-    SGRNavbarSetProfilePhotoVisible(face);
+    if (!face) {
+        SGForEachView(header, ^(UIView *view) {
+            if (face) return;
+            if ((faceClass && [view isKindOfClass:faceClass])
+                || [NSStringFromClass(view.class) containsString:@"AdaptiveFace"]
+                || [view.accessibilityIdentifier isEqualToString:@"Components.UI.SideDrawerButton"]) face = view;
+        });
+    }
     if (stack.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
         stack.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
         [stack setNeedsLayout];
     }
     [stack layoutIfNeeded];
+    if (face) {
+        face.hidden = NO;
+        face.userInteractionEnabled = YES;
+        SGRNavbarSetProfilePhotoVisible(face);
+        CGFloat width = MAX(face.bounds.size.width, 32);
+        CGFloat natural = [face.superview convertPoint:CGPointZero toView:header].x + face.center.x - width / 2;
+        CGAffineTransform move = CGAffineTransformMakeTranslation(SGRSideMargin - natural, 0);
+        if (!CGAffineTransformEqualToTransform(face.transform, move)) face.transform = move;
+        [header bringSubviewToFront:face];
+        if (face.superview != header) [face.superview bringSubviewToFront:face];
+    }
 
     UILabel *title = titleIn(header);
     UILabel *patch = patchIn(header);
@@ -227,7 +248,7 @@ static void layoutHeader(UIViewController *page) {
     UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
     if (![title.font isEqual:font]) title.font = font;
 
-    CGFloat leading = face ? CGRectGetMaxX([stack convertRect:face.frame toView:header]) + SGRGrid : SGRSideMargin;
+    CGFloat leading = face ? SGRSideMargin + MAX(face.bounds.size.width, 32) + SGRGrid : SGRSideMargin;
     UIButton *settings = settingsButtonIn(header);
     CGFloat settingsSide = 36;
     CGFloat settingsX = header.bounds.size.width - SGRSideMargin - settingsSide;
@@ -247,6 +268,10 @@ static void layoutHeader(UIViewController *page) {
     CGRect patchFrame = CGRectMake(CGRectGetMaxX(titleFrame) + gap, midY - patchH / 2,
                                    MIN(patch.bounds.size.width, trailing - CGRectGetMaxX(titleFrame) - gap), patchH);
     if (!CGRectEqualToRect(patch.frame, patchFrame)) patch.frame = patchFrame;
+    if (face) {
+        [header bringSubviewToFront:face];
+        if (face.superview != header) [face.superview bringSubviewToFront:face];
+    }
 
     sg_title = title;
     sg_patch = patch;

@@ -239,6 +239,7 @@ void SGRPlayerPlaceStack(UIView *player) {
         restoreStack();
         return;
     }
+    if (SGRPlayerIsEpisode()) SGRPlayerLayoutEpisode(player);
     static char kArtistKey, kSliderKey, kPlayKey;
     UIView *artist = SGRFindByIdentifier(player, @"now-playing-subtitle-label", &kArtistKey);
     UIView *slider = SGRFindByIdentifier(player, @"SPTNowPlayingSliderV2", &kSliderKey);
@@ -247,7 +248,7 @@ void SGRPlayerPlaceStack(UIView *player) {
     UIView *controls = unitView(play, @"PlaybackControlsElementsUnit");
     if (!artist || !slider || !duration) return;
     if (artist.bounds.size.height < 8 || slider.bounds.size.width < 40 || slider.bounds.size.height < 4) return;
-    if (CGRectGetMinY([slider convertRect:slider.bounds toView:player]) < 80) return;
+    if (!SGRPlayerIsEpisode() && CGRectGetMinY([slider convertRect:slider.bounds toView:player]) < 80) return;
 
     CGFloat artistBottom = CGRectGetMaxY([artist convertRect:artist.bounds toView:player]);
     CGFloat sliderTop = CGRectGetMinY([slider convertRect:slider.bounds toView:player]);

@@ -91,15 +91,35 @@ static void layoutHeader(UIStackView *row) {
     UIView *face = nil;
     NSString *text = titleText(row);
     for (UIView *part in row.arrangedSubviews) {
-        if (faceClass && [part isKindOfClass:faceClass]) face = part;
+        BOOL isFace = (faceClass && [part isKindOfClass:faceClass])
+            || [NSStringFromClass(part.class) containsString:@"AdaptiveFace"]
+            || [part.accessibilityIdentifier isEqualToString:@"Components.UI.SideDrawerButton"];
+        if (isFace) face = part;
         else vanish(part);
+    }
+    if (!face) {
+        SGForEachView(row, ^(UIView *view) {
+            if (face) return;
+            if ((faceClass && [view isKindOfClass:faceClass])
+                || [NSStringFromClass(view.class) containsString:@"AdaptiveFace"]
+                || [view.accessibilityIdentifier isEqualToString:@"Components.UI.SideDrawerButton"]) face = view;
+        });
     }
     if (row.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
         row.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
         [row setNeedsLayout];
     }
     [row layoutIfNeeded];
-    if (face) SGRNavbarSetProfilePhotoVisible(face);
+    if (face) {
+        face.hidden = NO;
+        SGRNavbarSetProfilePhotoVisible(face);
+        UIView *header = row.superview ?: row;
+        CGFloat width = MAX(face.bounds.size.width, 32);
+        CGFloat natural = [face.superview convertPoint:CGPointZero toView:header].x + face.center.x - width / 2;
+        CGAffineTransform move = CGAffineTransformMakeTranslation(SGRSideMargin - natural, 0);
+        if (!CGAffineTransformEqualToTransform(face.transform, move)) face.transform = move;
+        [row bringSubviewToFront:face];
+    }
 
     UILabel *title = titleIn(row);
     if (![title.text isEqualToString:text]) {
@@ -113,6 +133,7 @@ static void layoutHeader(UIStackView *row) {
     CGFloat height = ceil(font.lineHeight);
     CGRect frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - height / 2), row.bounds.size.width, height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
+    if (face) [row bringSubviewToFront:face];
 
     static BOOL logged;
     if (!logged && row.window && CGRectGetMinX(row.frame) >= 0 && row.bounds.size.width > 0) {

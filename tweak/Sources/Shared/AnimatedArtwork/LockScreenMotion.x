@@ -15,6 +15,7 @@
 // Lyrics is LyricsArtwork.x's, which reads it only at launch, so a launch with Lyrics leaves this off until
 // the next one.
 #import <MediaPlayer/MediaPlayer.h>
+#import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "AnimatedArtwork.h"
 #import "SGFluidClip.h"
@@ -41,6 +42,24 @@ static BOOL sg_plain, sg_plainShown;
 // says there is none, so a song that has a clip is not held behind a Fill write.
 static BOOL sg_fillStandIn;
 static NSURL *sg_offeredFile;
+static UIImage *sg_cachedCover;
+static NSString *sg_cachedCoverTitle;
+static UIBackgroundTaskIdentifier sg_background = UIBackgroundTaskInvalid;
+
+static void holdBackground(void) {
+    if (sg_background != UIBackgroundTaskInvalid) return;
+    sg_background = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"lock-artwork" expirationHandler:^{
+        UIBackgroundTaskIdentifier ending = sg_background;
+        sg_background = UIBackgroundTaskInvalid;
+        if (ending != UIBackgroundTaskInvalid) [UIApplication.sharedApplication endBackgroundTask:ending];
+    }];
+}
+
+static void releaseBackground(void) {
+    UIBackgroundTaskIdentifier ending = sg_background;
+    sg_background = UIBackgroundTaskInvalid;
+    if (ending != UIBackgroundTaskInvalid) [UIApplication.sharedApplication endBackgroundTask:ending];
+}
 
 static BOOL motionOn(SGLockArtwork choice) {
     return SGLockArtworkHasMotion(choice);
@@ -78,11 +97,17 @@ static UIImage *filled(UIImage *image, CGSize size) {
 
 API_AVAILABLE(ios(26.0))
 static void show(NSURL *file) {
-    if (file && [sg_offeredFile.path isEqualToString:file.path]) return;
+    if (file && [sg_offeredFile.path isEqualToString:file.path]) {
+        releaseBackground();
+        return;
+    }
     NSUInteger walk = sg_walk;
     NSString *title = sg_title;
     SGMotionPoster(file, ^(UIImage *poster) {
-        if (!poster || poster.size.height <= 0 || walk != sg_walk) return;
+        if (!poster || poster.size.height <= 0 || walk != sg_walk) {
+            releaseBackground();
+            return;
+        }
         CGFloat ratio;
         NSString *key = keyFor(poster.size, &ratio);
         if (!key) {
@@ -94,30 +119,35 @@ static void show(NSURL *file) {
         }
         BOOL fits = fabs(poster.size.width / poster.size.height - ratio) <= kSameShape;
         NSURL *shaped = fits ? file : SGMotionMadeFile([NSString stringWithFormat:@"cut\n%@\n%g", file.lastPathComponent, ratio]);
-        MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:shaped.lastPathComponent
-            previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) { completion(filled(poster, wanted)); }
-            videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
-                if (fits) {
-                    completion(file);
-                    return;
-                }
-                // Home's now-playing widget asks again; a cut already on disk must not wait on sg_queue.
-                if ([NSFileManager.defaultManager fileExistsAtPath:shaped.path]) {
-                    completion(shaped);
-                    return;
-                }
-                dispatch_async(sg_queue, ^{
-                    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
-                    BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:shaped.path] || SGMotionClipShape(file, ratio, shaped);
-                    SGLog(@"lock motion: %@ cut to %@ %@ in %.0f ms", file.lastPathComponent, ratio == 1 ? @"1:1" : @"3:4",
-                          ok ? @"ready" : @"not written", (CFAbsoluteTimeGetCurrent() - start) * 1000);
-                    completion(ok ? shaped : nil);
-                });
-            }];
-        SGNowPlayingSetExtras(@"motion", @{key: artwork}, title);
-        sg_offeredFile = file;
-        SGLog(@"lock motion: %@, %.0fx%.0f, as %@%@", file.lastPathComponent, poster.size.width, poster.size.height,
-              ratio == 1 ? @"1:1" : @"3:4", fits ? @"" : @", cut to fit");
+        void (^offer)(NSURL *) = ^(NSURL *ready) {
+            if (!ready || walk != sg_walk) {
+                releaseBackground();
+                return;
+            }
+            MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:ready.lastPathComponent
+                previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) { completion(filled(poster, wanted)); }
+                videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
+                    // Home's widget asks while the app is in the background; the file has to already be on disk.
+                    completion([NSFileManager.defaultManager fileExistsAtPath:ready.path] ? ready : nil);
+                }];
+            SGNowPlayingSetExtras(@"motion", @{key: artwork}, title);
+            sg_offeredFile = file;
+            SGLog(@"lock motion: %@, %.0fx%.0f, as %@%@", ready.lastPathComponent, poster.size.width, poster.size.height,
+                  ratio == 1 ? @"1:1" : @"3:4", fits ? @"" : @", cut to fit");
+            releaseBackground();
+        };
+        if (fits || [NSFileManager.defaultManager fileExistsAtPath:shaped.path]) {
+            offer(fits ? file : shaped);
+            return;
+        }
+        holdBackground();
+        dispatch_async(sg_queue, ^{
+            CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+            BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:shaped.path] || SGMotionClipShape(file, ratio, shaped);
+            SGLog(@"lock motion: %@ cut to %@ %@ in %.0f ms", file.lastPathComponent, ratio == 1 ? @"1:1" : @"3:4",
+                  ok ? @"ready" : @"not written", (CFAbsoluteTimeGetCurrent() - start) * 1000);
+            dispatch_async(dispatch_get_main_queue(), ^{ offer(ok ? shaped : nil); });
+        });
     });
 }
 
@@ -139,7 +169,13 @@ static void withCover(NSString *title, void (^then)(CGImageRef cover)) {
             dispatch_async(sg_queue, ^{ then(kept.CGImage); });
         };
         if (cover) {
+            sg_cachedCover = cover;
+            sg_cachedCoverTitle = title;
             hand(cover);
+            return;
+        }
+        if (sg_cachedCover && (!title.length || SGNowPlayingTitlesMatch(sg_cachedCoverTitle, title))) {
+            hand(sg_cachedCover);
             return;
         }
         SGShownTrackArtwork(SGShownTrackNow(), ^(UIImage *image) { hand(image); });
@@ -180,6 +216,11 @@ static void showCover(NSString *picture) {
             });
         }
         videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
+            if ([NSFileManager.defaultManager fileExistsAtPath:file.path]) {
+                completion(file);
+                return;
+            }
+            holdBackground();
             withCover(title, ^(CGImageRef cover) {
                 CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
                 BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:file.path]
@@ -187,6 +228,7 @@ static void showCover(NSString *picture) {
                 SGLog(@"lock motion: the cover's clip %@ %@ in %.0f ms", file.lastPathComponent, ok ? @"ready" : @"not written",
                       (CFAbsoluteTimeGetCurrent() - start) * 1000);
                 completion(ok ? file : nil);
+                releaseBackground();
             });
         }];
     SGNowPlayingSetExtras(@"motion", @{MPNowPlayingInfoProperty3x4AnimatedArtwork: artwork}, title);
@@ -219,10 +261,11 @@ static void showFill(NSString *picture) {
             });
         }
         videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
-            if (standIn) {
-                completion(nil);
+            if ([NSFileManager.defaultManager fileExistsAtPath:file.path]) {
+                completion(file);
                 return;
             }
+            holdBackground();
             withCover(title, ^(CGImageRef cover) {
                 if (!renderedFrame) {
                     CGImageRef frame = SGFillClipFrame(cover, size);
@@ -235,10 +278,24 @@ static void showFill(NSString *picture) {
                 SGLog(@"lock motion: Fill clip %@ %@ in %.0f ms", file.lastPathComponent,
                       ok ? @"ready" : @"not written", (CFAbsoluteTimeGetCurrent() - start) * 1000);
                 completion(ok ? file : nil);
+                releaseBackground();
             });
         }];
     SGNowPlayingSetExtras(@"motion", @{MPNowPlayingInfoProperty3x4AnimatedArtwork: artwork}, title);
-    SGLog(@"lock motion: Fill cover offered as %@", file.lastPathComponent);
+    SGLog(@"lock motion: Fill cover offered as %@%@", file.lastPathComponent, standIn ? @" while the clip is looked up" : @"");
+    // Write the Fill clip now, while the app can still render, so Home does not freeze on the first frame.
+    holdBackground();
+    withCover(title, ^(CGImageRef cover) {
+        if (!renderedFrame) {
+            CGImageRef frame = SGFillClipFrame(cover, size);
+            if (frame) renderedFrame = [UIImage imageWithCGImage:frame];
+            if (frame) CGImageRelease(frame);
+        }
+        if (![NSFileManager.defaultManager fileExistsAtPath:file.path] && renderedFrame) {
+            SGFillClipWriteFrame(file, renderedFrame.CGImage, size);
+        }
+        releaseBackground();
+    });
 }
 
 void SGLockMotionShowPlain(BOOL plain) {
@@ -265,6 +322,7 @@ void SGLockMotionShowPlain(BOOL plain) {
             sg_offeredFile = nil;
             sg_lyricsFile = nil;
             sg_plainShown = NO;
+            holdBackground();
             NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
             sg_title = state.track.trackTitle;
             sg_picture = pictureOf(state.track, metadata);

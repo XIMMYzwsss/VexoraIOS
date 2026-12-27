@@ -79,8 +79,16 @@ static void keepOnTop(UIView *view, UIView *host) {
 
 #pragma mark - previous and next
 
+static BOOL podcastSkipButton(UIView *button) {
+    NSString *label = button.accessibilityLabel.lowercaseString ?: @"";
+    NSString *ident = button.accessibilityIdentifier.lowercaseString ?: @"";
+    return [label containsString:@"15"] || [label containsString:@"30"] || [label containsString:@"skip"]
+        || [ident containsString:@"skip"] || SGRPlayerIsEpisode();
+}
+
 static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, NSString *symbol) {
     UIView *button = SGRFindByIdentifier(host, identifier, findKey);
+    if (podcastSkipButton(button)) return;
     UIView *content = button.subviews.firstObject;
     if (!content) {
         logMissing(identifier);

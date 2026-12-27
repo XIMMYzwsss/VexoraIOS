@@ -50,10 +50,11 @@ static UIView *coverIn(UIView *tilt) {
 }
 
 static BOOL inCoverCell(UIView *tilt) {
-    static Class cell;
+    static Class cell, legacy;
     if (!cell) cell = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
+    if (!legacy) legacy = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl22LegacyCoverArtCellImpl");
     for (UIView *v = tilt.superview; v; v = v.superview) {
-        if ([v isKindOfClass:cell]) return YES;
+        if ((cell && [v isKindOfClass:cell]) || (legacy && [v isKindOfClass:legacy])) return YES;
     }
     return NO;
 }
@@ -92,7 +93,8 @@ CGRect SGRPlayerCoverFrameIn(UIView *host) {
     UIView *tilt = showingTilt();
     UIView *cover = coverIn(tilt);
     // The cover's own transform is the paused shrink, which is what the eye sees it at.
-    return cover && host ? [host convertRect:cover.bounds fromView:cover] : CGRectNull;
+    if (cover && host) return [host convertRect:cover.bounds fromView:cover];
+    return SGRPlayerIsEpisode() ? SGRPlayerEpisodeCoverFrameIn(host) : CGRectNull;
 }
 
 CGFloat SGRPlayerCoverScale(void) {
@@ -259,6 +261,11 @@ static void watchHold(UIView *tilt) {
     [sg_tilts addObject:tilt];
     watchHold(tilt);
     SGRPlayerMotionCoverLaidOut();
+    if (SGRPlayerIsEpisode()) {
+        UIView *host = tilt;
+        while (host.superview && host.bounds.size.height < 600) host = host.superview;
+        if (host.bounds.size.height >= 600) SGRPlayerLayoutEpisode(host);
+    }
     // The cover fills the tilt view (01.txt:37); bounds and center, unlike a frame, hold under the scale.
     CGRect bounds = tilt.bounds;
     CGPoint middle = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));

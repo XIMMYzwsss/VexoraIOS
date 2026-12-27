@@ -60,6 +60,10 @@ CGRect SGRPlayerCoverFrameIn(UIView *host);
 CGRect SGRPlayerArtworkAreaIn(UIView *host);
 void SGRPlayerSetCoverHidden(BOOL hidden);
 CGFloat SGRPlayerCoverScale(void);
+// Podcasts and audiobooks use a different now-playing surface; the music layout stays as it is.
+BOOL SGRPlayerIsEpisode(void);
+void SGRPlayerLayoutEpisode(UIView *player);
+CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host);
 
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 

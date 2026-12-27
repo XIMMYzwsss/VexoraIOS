@@ -513,6 +513,7 @@ static void setCoverShown(BOOL shown, BOOL animated) {
 
 BOOL SGRPlayerSquareCoverShown(void) {
     if (SGRPlayerLyricsOpen()) return NO;
+    if (SGRPlayerIsEpisode()) return YES;
     SGRPlayerBackgroundKind background = SGRPlayerBackground();
     return background != SGRPlayerBackgroundFill
         && !(background == SGRPlayerBackgroundAnimated
