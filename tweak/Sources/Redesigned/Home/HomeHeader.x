@@ -106,6 +106,7 @@ static UILabel *titleIn(UIView *header) {
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = 0.6;
         title.userInteractionEnabled = NO;
+        title.textAlignment = NSTextAlignmentCenter;
         objc_setAssociatedObject(header, &kTitleKey, title, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (title.superview != header) [header addSubview:title];
@@ -123,6 +124,7 @@ static UILabel *patchIn(UIView *header) {
         patch.minimumScaleFactor = 0.75;
         patch.userInteractionEnabled = NO;
         patch.accessibilityElementsHidden = YES;
+        patch.textAlignment = NSTextAlignmentCenter;
         objc_setAssociatedObject(header, &kPatchKey, patch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (patch.superview != header) [header addSubview:patch];
@@ -202,6 +204,19 @@ static void layoutHeader(UIViewController *page) {
     UIView *header = sg_header;
     UIStackView *stack = sg_stack;
     vanish(sg_scrim);
+    static const CGFloat kStackedHeader = 64;
+    if (header.bounds.size.height < kStackedHeader - 0.5) {
+        CGRect grown = header.frame;
+        CGFloat extra = kStackedHeader - grown.size.height;
+        grown.size.height = kStackedHeader;
+        header.frame = grown;
+        UIView *wrap = header.superview;
+        if (wrap && wrap.bounds.size.height < CGRectGetMaxY(grown) - 0.5) {
+            CGRect wrapFrame = wrap.frame;
+            wrapFrame.size.height += extra;
+            wrap.frame = wrapFrame;
+        }
+    }
 
     static Class faceClass;
     if (!faceClass) faceClass = NSClassFromString(@"_TtC29ListeningActivity_ElementsKit21AdaptiveFaceContainer");
@@ -255,18 +270,16 @@ static void layoutHeader(UIViewController *page) {
     settings.frame = CGRectMake(settingsX, round(CGRectGetMidY(stack.frame) - settingsSide / 2), settingsSide, settingsSide);
     CGFloat trailing = settingsX - 8;
     CGFloat height = ceil(font.lineHeight);
-    CGFloat midY = round(CGRectGetMidY(stack.frame));
+    CGFloat midY = round(CGRectGetMidY(header.bounds));
     [title sizeToFit];
     [patch sizeToFit];
-    CGFloat gap = 10;
-    CGFloat titleW = MIN(title.bounds.size.width, MAX(0, trailing - leading - patch.bounds.size.width - gap));
-    CGFloat rowW = titleW + gap + patch.bounds.size.width;
-    CGFloat startX = leading + MAX(0, (trailing - leading - rowW) / 2);
-    CGRect titleFrame = CGRectMake(startX, midY - height / 2, titleW, height);
+    CGFloat titleW = MIN(title.bounds.size.width, MAX(0, trailing - leading));
+    CGFloat startX = leading + MAX(0, (trailing - leading - titleW) / 2);
+    CGRect titleFrame = CGRectMake(startX, midY - height / 2 - 7, titleW, height);
     if (!CGRectEqualToRect(title.frame, titleFrame)) title.frame = titleFrame;
     CGFloat patchH = patch.bounds.size.height;
-    CGRect patchFrame = CGRectMake(CGRectGetMaxX(titleFrame) + gap, midY - patchH / 2,
-                                   MIN(patch.bounds.size.width, trailing - CGRectGetMaxX(titleFrame) - gap), patchH);
+    CGFloat patchW = MIN(patch.bounds.size.width, MAX(0, trailing - leading));
+    CGRect patchFrame = CGRectMake(leading + MAX(0, (trailing - leading - patchW) / 2), CGRectGetMaxY(titleFrame) - 1, patchW, patchH);
     if (!CGRectEqualToRect(patch.frame, patchFrame)) patch.frame = patchFrame;
     if (face) {
         [header bringSubviewToFront:face];

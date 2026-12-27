@@ -94,12 +94,37 @@ static void dropDJHeading(UIView *content) {
     }
 }
 
+static BOOL playlistSection(UIView *content) {
+    __block BOOL found = NO;
+    SGForEachView(content, ^(UIView *view) {
+        if (found || ![view isKindOfClass:UILabel.class]) return;
+        NSString *text = ((UILabel *)view).text.lowercaseString;
+        if (!text.length) return;
+        for (NSString *marker in @[@"your playlist", @"your playlists", @"tus playlist", @"tus listas",
+                                   @"su playlist", @"vos playlists", @"deine playlists"]) {
+            if ([text containsString:marker]) {
+                found = YES;
+                return;
+            }
+        }
+    });
+    return found;
+}
+
 static SGRHomeKind kindOf(UIView *content, NSString **rootName) {
     UIView *root = content.subviews.firstObject.subviews.firstObject;
     if (!root) return SGRHomeKindPending;
     *rootName = NSStringFromClass(root.class);
+    if (playlistSection(content)) return SGRHomeKindDrop;
+    UIView *cell = content.superview;
+    UICollectionView *list = [cell.superview isKindOfClass:UICollectionView.class] ? (UICollectionView *)cell.superview : nil;
+    NSIndexPath *path = list && [cell isKindOfClass:UICollectionViewCell.class] ? [list indexPathForCell:(UICollectionViewCell *)cell] : nil;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+    if (path && path.item >= 1 && shelf && [root isKindOfClass:shelf]) {
+        UICollectionViewCell *prev = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:path.item - 1 inSection:path.section]];
+        if (prev && playlistSection(prev.contentView)) return SGRHomeKindDrop;
+    }
     if (shelf && [root isKindOfClass:shelf]) return SGRHomeKindKeep;
     if ([root isKindOfClass:UICollectionView.class]) return gridKind((UICollectionView *)root);
     if ([root isKindOfClass:UIStackView.class]) return stackKind((UIStackView *)root);

@@ -335,10 +335,11 @@ static NSArray<SGRDockButton *> *dockButtons(UIView *stockBar) {
     NSArray *buttons = objc_getAssociatedObject(stockBar, &kDockKey);
     if (!buttons) {
         buttons = @[[SGRDockButton new], [SGRDockButton new]];
-        // Out of sight until the bar minimizes.
-        for (SGRDockButton *button in buttons) {
-            button.alpha = 0;
-            button.userInteractionEnabled = NO;
+        // The first stays out of sight until the bar minimizes; the last is the plus circle beside the capsule.
+        for (NSUInteger i = 0; i < buttons.count; i++) {
+            SGRDockButton *button = buttons[i];
+            button.alpha = i == 1 ? 1 : 0;
+            button.userInteractionEnabled = i == 1;
         }
         objc_setAssociatedObject(stockBar, &kDockKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -409,8 +410,10 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     CGRect shape0 = shapes[0], shape1 = shapes[1];
     NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
     bar.userInteractionEnabled = !minimized;
-    for (SGRDockButton *button in buttons) button.userInteractionEnabled = minimized;
+    buttons[0].userInteractionEnabled = minimized;
+    buttons[1].userInteractionEnabled = YES;
     SGRDockNowPlayingCard(minimized, row, host, animated);
+    if (!minimized && bar.sources.count > 1) place(bar, shape0);
 
     void (^move)(void) = ^{
         for (NSUInteger i = 0; i < 2; i++) {
@@ -430,10 +433,9 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     };
     void (^settle)(void) = ^{
         bar.alpha = minimized ? 0 : 1;
-        for (SGRDockButton *button in buttons) {
-            button.alpha = minimized ? 1 : 0;
-            button.glyph.alpha = 1;
-        }
+        buttons[0].alpha = minimized ? 1 : 0;
+        buttons[1].alpha = 1;
+        for (SGRDockButton *button in buttons) button.glyph.alpha = 1;
     };
     BOOL reduced = UIAccessibilityIsReduceMotionEnabled();
     if (!animated || reduced) {
@@ -455,11 +457,13 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
         } completion:nil];
     } else {
         [UIView animateWithDuration:0.12 delay:0 options:fade animations:^{
-            for (SGRDockButton *button in buttons) button.glyph.alpha = 0;
+            buttons[0].glyph.alpha = 0;
         } completion:nil];
         [UIView animateWithDuration:0.25 delay:0.18 options:fade animations:^{ bar.alpha = 1; } completion:nil];
         [UIView animateWithDuration:0.22 delay:0.26 options:fade animations:^{
-            for (SGRDockButton *button in buttons) button.alpha = 0;
+            buttons[0].alpha = 0;
+            buttons[1].alpha = 1;
+            buttons[1].glyph.alpha = 1;
         } completion:nil];
     }
 }
@@ -668,9 +672,10 @@ static void syncBar(UIView *stockBar) {
     // An item with no title is drawn by UIKit as its glyph alone, centred, on a bar of the same height.
     BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, YES);
 
+    NSArray<UIView *> *inBar = sources.count > 1 ? [sources subarrayWithRange:NSMakeRange(0, sources.count - 1)] : sources;
     if (![sources isEqualToArray:bar.sources]) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
-        for (UIView *source in sources) [items addObject:[[UITabBarItem alloc] initWithTitle:hideLabels ? nil : labelIn(source).text image:nil tag:items.count]];
+        for (UIView *source in inBar) [items addObject:[[UITabBarItem alloc] initWithTitle:hideLabels ? nil : labelIn(source).text image:nil tag:items.count]];
         bar.sources = sources;
         [bar setItems:items animated:NO];
         NSMutableString *out = [NSMutableString stringWithString:@"tab bar icons"];
@@ -687,18 +692,20 @@ static void syncBar(UIView *stockBar) {
 
     UITabBarItem *selected = nil;
     BOOL missing = NO;
-    for (NSUInteger i = 0; i < sources.count; i++) {
-        UITabBarItem *item = bar.items[i];
-        UIImage *image = glyphOf(sources[i], NO);
-        UIImage *selectedImage = glyphOf(sources[i], YES);
+    for (NSUInteger i = 0; i < inBar.count; i++) {
+        UITabBarItem *item = i < bar.items.count ? bar.items[i] : nil;
+        if (!item) continue;
+        UIImage *image = glyphOf(inBar[i], NO);
+        UIImage *selectedImage = glyphOf(inBar[i], YES);
         if (image) item.image = image;
         if (selectedImage) item.selectedImage = selectedImage;
         missing |= !item.image || !item.selectedImage;
-        NSString *title = hideLabels ? nil : labelIn(sources[i]).text;
+        NSString *title = hideLabels ? nil : labelIn(inBar[i]).text;
         if (hideLabels ? item.title != nil : title.length && ![title isEqualToString:item.title]) item.title = title;
-        if (!selected && isActive(sources[i])) selected = item;
+        if (!selected && isActive(inBar[i])) selected = item;
     }
-    if (selected && bar.selectedItem != selected) bar.selectedItem = selected;
+    if (sources.count > 1 && isActive(sources.lastObject)) selected = nil;
+    if (bar.selectedItem != selected) bar.selectedItem = selected;
     // An icon view Spotify has not built yet is looked for again shortly, not on the next touch.
     static NSUInteger retries;
     if (missing && retries++ < 40) {
@@ -717,6 +724,20 @@ static void syncBar(UIView *stockBar) {
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
     if (host.window) {
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
+        if (!sg_minimized && sources.count > 1) {
+            CGRect pill = pillIn(host, bar);
+            CGFloat full = pill.size.height;
+            CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
+            CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
+            place(bar, capsule);
+            NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
+            buttons[0].alpha = 0;
+            buttons[0].userInteractionEnabled = NO;
+            buttons[1].alpha = 1;
+            buttons[1].userInteractionEnabled = YES;
+            buttons[1].glyph.alpha = 1;
+            [host bringSubviewToFront:buttons[1]];
+        }
         if (sg_minimized) SGRDockNowPlayingCard(YES, row, host, NO);
     }
     logBarOnce(bar);

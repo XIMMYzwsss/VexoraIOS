@@ -17,6 +17,7 @@
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "App/About/About.h"
 #import "Pages.h"
+#import "Redesigned/Kit/SGRTokens.h"
 
 static const CGFloat kRowHeight = 56;
 static char kRowKey, kInsetKey;
@@ -28,25 +29,10 @@ static SGModRow *pageRow(NSString *title, NSString *symbol, UIViewController *(^
     return SGWithSymbol(SGPageRow(title, page), symbol);
 }
 
-static const CGFloat kBrandGradientStops[] = {0, 0.55, 1};
-
 static UIColor *SGVexoraBrandTextColor(CGFloat width, CGFloat height) {
-    width = MAX(1, width);
-    height = MAX(1, height);
-    NSArray *colors = @[
-        (id)[UIColor colorWithRed:0.38 green:0.58 blue:1 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.52 green:0.42 blue:1 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.68 green:0.32 blue:0.98 alpha:1].CGColor,
-    ];
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(width, height)];
-    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, kBrandGradientStops);
-        CGContextDrawLinearGradient(context.CGContext, gradient, CGPointZero, CGPointMake(width, 0), 0);
-        CGGradientRelease(gradient);
-        CGColorSpaceRelease(space);
-    }];
-    return [UIColor colorWithPatternImage:image];
+    (void)width;
+    (void)height;
+    return SGRAccent();
 }
 
 @interface SGVexoraSpotifySettingsPage : SGModPage

@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGGlass.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
@@ -39,10 +40,16 @@ static SGRTileParts *partsOf(UIView *tile) {
 static UIView *surfaceIn(UIView *tile, UIView *fill) {
     UIView *surface = objc_getAssociatedObject(tile, &kSurfaceKey);
     if (!surface) {
-        surface = [UIView new];
+        if (SGRHomeGlassStyle()) {
+            UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+            glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+            surface = glass;
+        } else {
+            surface = [UIView new];
+            surface.backgroundColor = untinted();
+        }
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        surface.backgroundColor = untinted();
         objc_setAssociatedObject(tile, &kSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (surface.superview != tile) {
@@ -51,22 +58,11 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
     }
     if (!CGRectEqualToRect(surface.frame, tile.bounds)) surface.frame = tile.bounds;
     if (!SGRHomeGlassStyle()) return surface;
-    CALayer *layer = surface.layer;
     CGFloat radius = MIN(kPillRadius, tile.bounds.size.height / 2);
-    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
-    if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
-    layer.masksToBounds = YES;
-    layer.borderWidth = 1;
-    layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
-    CAGradientLayer *sheen = nil;
-    for (CALayer *sub in layer.sublayers) if ([sub isKindOfClass:CAGradientLayer.class]) sheen = (CAGradientLayer *)sub;
-    if (!sheen) {
-        sheen = [CAGradientLayer layer];
-        sheen.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.20].CGColor, (id)[UIColor colorWithWhite:1 alpha:0.02].CGColor,
-                         (id)[UIColor colorWithWhite:0 alpha:0.18].CGColor];
-        [layer addSublayer:sheen];
-    }
-    if (!CGRectEqualToRect(sheen.frame, surface.bounds)) sheen.frame = surface.bounds;
+    SGShapeGlass(surface, radius, YES);
+    surface.backgroundColor = UIColor.clearColor;
+    if (fill) fill.backgroundColor = UIColor.clearColor;
+    tile.backgroundColor = UIColor.clearColor;
     return surface;
 }
 
@@ -106,6 +102,10 @@ static UIColor *vivid(UIColor *color) {
 }
 
 static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
+    if (SGRHomeGlassStyle()) {
+        surface.backgroundColor = UIColor.clearColor;
+        return;
+    }
     color = vivid(color);
     if ([surface.backgroundColor isEqual:color]) return;
     if (!animated || !tile.window) {

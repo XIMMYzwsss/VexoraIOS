@@ -68,7 +68,9 @@ static UILabel *titleLabelIn(UIView *button, UILabel *mine) {
 // Headings the Home page does without: the "Jump back in" shelf's, in the languages Spotify writes it in.
 static BOOL unwanted(NSString *title) {
     NSString *lower = title.lowercaseString;
-    for (NSString *marker in @[@"jump back in", @"recently played", @"recents", @"sumérgete", @"sumergete", @"vuelve a sumergirte",
+    for (NSString *marker in @[@"jump back in", @"recently played", @"recents", @"your playlist", @"your playlists",
+                               @"tus playlist", @"tus listas", @"su playlist", @"vos playlists", @"deine playlists",
+                               @"sumérgete", @"sumergete", @"vuelve a sumergirte",
                                @"escuchado recientemente", @"recientes", @"reprendre", @"weiter hören", @"riprendi"]) {
         if ([lower containsString:marker]) return YES;
     }

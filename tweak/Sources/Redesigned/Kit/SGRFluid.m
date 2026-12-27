@@ -342,8 +342,9 @@ static UIImage *trippyCover(UIImage *image) {
 
     CGFloat maxLum = MAX(lumByte(colorA.r, colorA.g, colorA.b), hasSecond ? lumByte(colorB.r, colorB.g, colorB.b) : 0);
     CGFloat brightFactor = MIN(1, MAX(0, (maxLum - 95) / 145));
-    // Darker than the first phone pass so the wash sits behind the lyrics without glaring.
-    CGFloat brightness = (0.76 - brightFactor * 0.10) * (SGRFluidValue(SGRFluidBrightness) / 100.0);
+    // Keep the two cover colors bright enough to read on a phone. The desktop pass darkened twice
+    // (texture then shader) and disappeared behind the lyrics.
+    CGFloat brightness = (0.92 - brightFactor * 0.08) * (SGRFluidValue(SGRFluidBrightness) / 100.0);
     CGFloat saturation = 1.28 * (SGRFluidValue(SGRFluidSaturation) / 150.0);
     // Desktop Trippy Cover blurs the two-color field before the warp; the lighter iOS pass left hard plastic blobs.
     CGFloat blurRatio = MAX(0.05, 0.095 - brightFactor * 0.025) * (SGRFluidValue(SGRFluidBlur) / 8.0);
@@ -364,7 +365,7 @@ static UIImage *trippyCover(UIImage *image) {
                                                       withInputParameters:@{kCIInputRadiusKey: @(radius)}];
     CIImage *colored = [blurred imageByApplyingFilter:@"CIColorControls" withInputParameters:@{
         kCIInputSaturationKey: @(saturation),
-        kCIInputBrightnessKey: @((brightness - 1) * 0.45)
+        kCIInputBrightnessKey: @((brightness - 1) * 0.35)
     }];
     static CIContext *ci;
     static dispatch_once_t once;
@@ -647,10 +648,7 @@ static NSString *const kFluidShader =
     static CIContext *ci;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ ci = [CIContext contextWithOptions:@{kCIContextUseSoftwareRenderer: @NO}]; });
-    CIImage *dimmed = [soft imageByApplyingFilter:@"CIColorControls" withInputParameters:@{
-        kCIInputBrightnessKey: @(-0.06)
-    }];
-    CGImageRef blurred = [ci createCGImage:dimmed fromRect:frame.extent];
+    CGImageRef blurred = [ci createCGImage:soft fromRect:frame.extent];
     if (!blurred) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
