@@ -44,7 +44,7 @@ static BOOL sg_fillStandIn;
 static NSURL *sg_offeredFile;
 static UIImage *sg_cachedCover;
 static NSString *sg_cachedCoverTitle;
-static UIBackgroundTaskIdentifier sg_background = UIBackgroundTaskInvalid;
+static UIBackgroundTaskIdentifier sg_background;
 
 static void holdBackground(void) {
     if (sg_background != UIBackgroundTaskInvalid) return;
