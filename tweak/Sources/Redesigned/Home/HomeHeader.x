@@ -32,6 +32,7 @@ static __weak UILabel *sg_title;
 static __weak UILabel *sg_patch;
 static __weak UIView *sg_face;
 static UIButton *sg_settingsButton;
+static UIVisualEffectView *sg_settingsGlass;
 static UIVisualEffectView *sg_bar;
 static CAGradientLayer *sg_barMask, *sg_barTint;
 static CGFloat sg_scrollProgress;
@@ -87,13 +88,15 @@ static UIButton *settingsButtonIn(UIView *header) {
                          [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]];
         [sg_settingsButton setImage:icon forState:UIControlStateNormal];
         sg_settingsButton.tintColor = UIColor.whiteColor;
-        sg_settingsButton.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
-        sg_settingsButton.layer.cornerRadius = 18;
-        sg_settingsButton.layer.cornerCurve = kCACornerCurveContinuous;
+        sg_settingsButton.backgroundColor = UIColor.clearColor;
         sg_settingsButton.accessibilityLabel = @"VexoraSpotify settings";
         [sg_settingsButton addTarget:sg_settingsTap action:@selector(open:) forControlEvents:UIControlEventPrimaryActionTriggered];
+        sg_settingsGlass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+        sg_settingsGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        SGShapeGlass(sg_settingsGlass, 18, YES);
+        [sg_settingsGlass.contentView addSubview:sg_settingsButton];
     }
-    if (sg_settingsButton.superview != header) [header addSubview:sg_settingsButton];
+    if (sg_settingsGlass.superview != header) [header addSubview:sg_settingsGlass];
     return sg_settingsButton;
 }
 
@@ -181,6 +184,7 @@ static void applyScroll(UIScrollView *list) {
     if (sg_bar && sg_bar.alpha != p) sg_bar.alpha = p;
     if (sg_title && sg_title.alpha != 1 - p) sg_title.alpha = 1 - p;
     if (sg_patch && sg_patch.alpha != 1 - p) sg_patch.alpha = 1 - p;
+    if (sg_settingsGlass && sg_settingsGlass.alpha != 1 - p) sg_settingsGlass.alpha = 1 - p;
     if (sg_face) {
         BOOL visible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
         CGFloat alpha = visible ? 1 - p : 0;
@@ -267,7 +271,11 @@ static void layoutHeader(UIViewController *page) {
     UIButton *settings = settingsButtonIn(header);
     CGFloat settingsSide = 36;
     CGFloat settingsX = header.bounds.size.width - SGRSideMargin - settingsSide;
-    settings.frame = CGRectMake(settingsX, round(CGRectGetMidY(stack.frame) - settingsSide / 2), settingsSide, settingsSide);
+    CGRect settingsFrame = CGRectMake(settingsX, round(CGRectGetMidY(stack.frame) - settingsSide / 2), settingsSide, settingsSide);
+    if (!CGRectEqualToRect(sg_settingsGlass.frame, settingsFrame)) sg_settingsGlass.frame = settingsFrame;
+    settings.frame = CGRectMake(0, 0, settingsSide, settingsSide);
+    SGShapeGlass(sg_settingsGlass, settingsSide / 2, YES);
+    [header bringSubviewToFront:sg_settingsGlass];
     CGFloat trailing = settingsX - 8;
     CGFloat height = ceil(font.lineHeight);
     CGFloat midY = round(CGRectGetMidY(header.bounds));

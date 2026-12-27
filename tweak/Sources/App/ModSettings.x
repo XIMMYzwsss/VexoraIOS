@@ -6,7 +6,6 @@
 #import "Native/Home/Home.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/Player/PlayerSettings.h"
-#import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Lyrics/Sing.h"
 #import "Shared/Sing/SGSingModel.h"
@@ -47,11 +46,14 @@ static UIColor *SGVexoraBrandTextColor(CGFloat width, CGFloat height) {
 }
 
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections {
-    return [super initWithTitle:@"VexoraSpotify" intro:nil sections:sections footer:@"Contributor: @Pulse-Ice (EeveeImmersive)"];
+    return [super initWithTitle:@"" intro:nil sections:sections footer:@"Contributor: @Pulse-Ice (EeveeImmersive)"];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.title = @"";
+    self.navigationItem.title = @"";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     _masthead = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 132)];
     _masthead.backgroundColor = SGPageBackground();
     _masthead.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -172,10 +174,9 @@ static UIViewController *modSettingsPage(void) {
         pageRow(@"App icons", @"app", ^UIViewController *{ return SGAppIconSettingsPage(); }),
         pageRow(@"Listening stats", @"chart.bar", ^UIViewController *{ return SGListeningStatsPage(); }),
     ]];
-    if (SGRedesignedUIStored()) {
-        [parts addObject:pageRow(@"Albums", @"square.stack", ^UIViewController *{ return SGRAlbumSettingsPage(); })];
+    if (!SGRedesignedUIStored()) {
+        [parts addObject:pageRow(@"Home & Library", @"house", ^UIViewController *{ return SGHomeSettingsPage(); })];
     }
-    else [parts addObject:pageRow(@"Home & Library", @"house", ^UIViewController *{ return SGHomeSettingsPage(); })];
     [parts addObject:pageRow(@"Misc", @"ellipsis.circle", ^UIViewController *{ return miscSettingsPage(); })];
     // Sing's microphone is the redesigned player's, so Karaoke is the redesign's; its row follows a download.
     if (SGRedesignedUIStored()) {

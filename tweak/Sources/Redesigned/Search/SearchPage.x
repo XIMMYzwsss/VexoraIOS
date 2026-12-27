@@ -83,7 +83,7 @@ static UILabel *titleIn(UIStackView *row) {
     return title;
 }
 
-static void layoutHeader(UIStackView *row) {
+static void layoutHeader(UIStackView *row, UIView *page) {
     vanish(sg_scrim);
 
     static Class faceClass;
@@ -113,10 +113,12 @@ static void layoutHeader(UIStackView *row) {
     if (face) {
         face.hidden = NO;
         SGRNavbarSetProfilePhotoVisible(face);
-        UIView *header = row.superview ?: row;
+        UIView *header = page ?: (row.superview ?: row);
         CGFloat width = MAX(face.bounds.size.width, 32);
-        CGFloat natural = [face.superview convertPoint:CGPointZero toView:header].x + face.center.x - width / 2;
-        CGAffineTransform move = CGAffineTransformMakeTranslation(SGRSideMargin - natural, 0);
+        CGFloat naturalX = [face.superview convertPoint:CGPointZero toView:header].x + face.center.x - width / 2;
+        CGFloat naturalY = [face.superview convertPoint:face.center toView:header].y;
+        CGFloat targetY = CGRectGetMidY([row convertRect:row.bounds toView:header]);
+        CGAffineTransform move = CGAffineTransformMakeTranslation(SGRSideMargin - naturalX, targetY - naturalY);
         if (!CGAffineTransformEqualToTransform(face.transform, move)) face.transform = move;
         [row bringSubviewToFront:face];
     }
@@ -148,7 +150,7 @@ static void layoutHeader(UIStackView *row) {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!view || !findParts(view)) return;
-    layoutHeader(sg_row);
+    layoutHeader(sg_row, view);
     SGRSearchCloseGap(sg_list);
 }
 

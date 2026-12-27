@@ -10,6 +10,7 @@
 static char kBarKey, kHostKey, kDockKey;
 static __weak UIView *sg_stockBar;
 static CGFloat sg_room, sg_glassHeight;   // see "room for the glass bar"
+static CGRect sg_fullPill;   // the full-width platter, measured before the bar is split around plus
 
 @interface SGRSystemTabBar : UITabBar <UITabBarDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *stockBar;
@@ -323,6 +324,23 @@ static CGRect pillIn(UIView *host, UITabBar *bar) {
     return CGRectMake(20, host.bounds.size.height - bottom - height, host.bounds.size.width - 40, height);
 }
 
+// The platter the tabs sat in before plus was split off. A shrunk bar's own platter is smaller.
+static CGRect dockPill(UIView *host, UITabBar *bar) {
+    if (sg_fullPill.size.width > host.bounds.size.width * 0.5) return sg_fullPill;
+    return pillIn(host, bar);
+}
+
+// UITabBar draws its platter inset from its bounds. Keep those insets so the split capsule stays the original size.
+static CGRect barFrameForPlatter(UIView *host, CGRect platter) {
+    CGRect full = sg_fullPill.size.width > host.bounds.size.width * 0.5 ? sg_fullPill : platter;
+    CGFloat left = CGRectGetMinX(full);
+    CGFloat right = host.bounds.size.width - CGRectGetMaxX(full);
+    CGFloat top = CGRectGetMinY(full);
+    CGFloat bottom = host.bounds.size.height - CGRectGetMaxY(full);
+    return CGRectMake(CGRectGetMinX(platter) - left, CGRectGetMinY(platter) - top,
+                      platter.size.width + left + right, platter.size.height + top + bottom);
+}
+
 // Sets a view's place without its frame, which means nothing while it is scaled.
 static void place(UIView *view, CGRect frame) {
     CGRect bounds = (CGRect){CGPointZero, frame.size};
@@ -356,7 +374,7 @@ static NSArray<SGRDockButton *> *dockButtons(UIView *stockBar) {
 static CGRect layoutDock(UIView *stockBar, UIView *host, UITabBar *bar, CGRect circles[2], CGRect shapes[2]) {
     NSArray<UIView *> *sources = ((SGRSystemTabBar *)bar).sources;
     NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
-    CGRect pill = pillIn(host, bar);
+    CGRect pill = dockPill(host, bar);
     CGFloat middle = CGRectGetMidY(pill);
     CGRect left = CGRectMake(CGRectGetMinX(pill), middle - kDockSize / 2, kDockSize, kDockSize);
     CGRect right = CGRectOffset(left, CGRectGetMaxX(pill) - CGRectGetMinX(pill) - kDockSize, 0);
@@ -413,7 +431,7 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     buttons[0].userInteractionEnabled = minimized;
     buttons[1].userInteractionEnabled = YES;
     SGRDockNowPlayingCard(minimized, row, host, animated);
-    if (!minimized && bar.sources.count > 1) place(bar, shape0);
+    if (!minimized && bar.sources.count > 1) place(bar, barFrameForPlatter(host, shape0));
 
     void (^move)(void) = ^{
         for (NSUInteger i = 0; i < 2; i++) {
@@ -723,13 +741,14 @@ static void syncBar(UIView *stockBar) {
     if (host.superview != stockBar) [stockBar addSubview:host];
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
     if (host.window) {
+        sg_fullPill = pillIn(host, bar);
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         if (!sg_minimized && sources.count > 1) {
-            CGRect pill = pillIn(host, bar);
+            CGRect pill = sg_fullPill;
             CGFloat full = pill.size.height;
             CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
             CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
-            place(bar, capsule);
+            place(bar, barFrameForPlatter(host, capsule));
             NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
             buttons[0].alpha = 0;
             buttons[0].userInteractionEnabled = NO;

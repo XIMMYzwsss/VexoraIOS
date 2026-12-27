@@ -13,6 +13,7 @@
 #import "Redesigned/Home/Home.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Artist/Artist.h"
+#import "Redesigned/Album/Album.h"
 #import "Redesigned/Kit/SGRAccent.h"
 
 %ctor {
@@ -43,6 +44,10 @@
     SGSetEnabled(SGKeyMusicHapticsBackground, NO);
     SGSetEnabled(SGKeyHeadGestures, NO);
     SGSetEnabled(SGRKeyArtistLogo, YES);
+    SGSetEnabled(SGRKeyAnimatedCovers, YES);
+    SGSetEnabled(SGRKeyHideAlbumArtists, NO);
+    SGSetEnabled(SGRKeyHideAllAlbumArtists, NO);
+    SGSetEnabled(SGRKeyHideExplicitAlbumTags, NO);
 
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     for (NSString *key in store.dictionaryRepresentation.allKeys) {
