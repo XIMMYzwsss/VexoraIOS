@@ -513,7 +513,6 @@ static void setCoverShown(BOOL shown, BOOL animated) {
 
 BOOL SGRPlayerSquareCoverShown(void) {
     if (SGRPlayerLyricsOpen()) return NO;
-    if (SGRPlayerIsEpisode()) return NO;
     SGRPlayerBackgroundKind background = SGRPlayerBackground();
     return background != SGRPlayerBackgroundFill
         && !(background == SGRPlayerBackgroundAnimated
@@ -621,10 +620,6 @@ static NSHashTable *sg_videos;
 
 static BOOL videoShowing(void) {
     return sg_videos.allObjects.count > 0;
-}
-
-BOOL SGRPlayerSpotifyVideoShowing(void) {
-    return videoShowing();
 }
 
 // Reduce Motion asks for no looping clip, and Low Power Mode for no video decoding behind the player.

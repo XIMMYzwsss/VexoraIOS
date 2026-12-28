@@ -79,16 +79,8 @@ static void keepOnTop(UIView *view, UIView *host) {
 
 #pragma mark - previous and next
 
-static BOOL podcastSkipButton(UIView *button) {
-    NSString *label = button.accessibilityLabel.lowercaseString ?: @"";
-    NSString *ident = button.accessibilityIdentifier.lowercaseString ?: @"";
-    return [label containsString:@"15"] || [label containsString:@"30"] || [label containsString:@"skip"]
-        || [ident containsString:@"skip"] || SGRPlayerIsEpisode();
-}
-
 static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, NSString *symbol) {
     UIView *button = SGRFindByIdentifier(host, identifier, findKey);
-    if (podcastSkipButton(button)) return;
     UIView *content = button.subviews.firstObject;
     if (!content) {
         logMissing(identifier);
@@ -225,7 +217,7 @@ static void playGlyph(UIView *host) {
             holder.userInteractionEnabled = YES;
         }
     }
-    if (player.bounds.size.height >= 600 || SGRPlayerIsEpisode()) SGRPlayerPlaceStack(player);
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
 }
 %end
 
@@ -460,7 +452,7 @@ static void watchSlider(UIView *host) {
     styleProgress(progress);
     UIView *player = host;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    if (player.bounds.size.height >= 600 || SGRPlayerIsEpisode()) SGRPlayerPlaceStack(player);
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     // Whether Spotify's font has digits of one width shows in the descriptor's feature settings.

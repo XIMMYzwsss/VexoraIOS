@@ -77,17 +77,7 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     if (!cover) return NO;
     UIView *player = cover;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    if (player.bounds.size.height < 600 && !SGRPlayerIsEpisode()) return NO;
-    if (SGRPlayerIsEpisode()) {
-        UIView *host = SGRPlayerEpisodeView(cover) ?: player;
-        CGPoint inHost = [cover convertPoint:point toView:host];
-        if (SGRPlayerEpisodeVideoHit(host, inHost)) return YES;
-        for (UIView *row in SGRPlayerEpisodeRows()) {
-            CGRect frame = [row convertRect:row.bounds toView:host];
-            if (CGRectContainsPoint(CGRectInset(frame, -16, -16), inHost)) return YES;
-        }
-        return NO;
-    }
+    if (player.bounds.size.height < 600) return NO;
     CGPoint inPlayer = [cover convertPoint:point toView:player];
     __block BOOL overControl = NO;
     SGForEachView(player, ^(UIView *view) {
@@ -112,30 +102,6 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *player = self.player;
     if (!player.window || self.hidden || self.alpha < 0.01) return nil;
-    if (SGRPlayerIsEpisode()) {
-        CGPoint inSelf = point;
-        for (UIView *row in SGRPlayerEpisodeRows()) {
-            if (!row.window || row.hidden || row.alpha < 0.05 || !row.userInteractionEnabled) continue;
-            CGPoint local = [row convertPoint:inSelf fromView:self];
-            UIView *hit = [row hitTest:local withEvent:event];
-            if (hit && hit != row) return hit;
-            __block UIView *past = nil;
-            SGForEachView(row, ^(UIView *view) {
-                if (past || view == row || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
-                NSString *name = NSStringFromClass(view.class);
-                if (![view isKindOfClass:UIControl.class] && ![name containsString:@"Slider"] && ![name containsString:@"Scrubber"]
-                    && ![name containsString:@"Switch"] && ![name containsString:@"Button"]) return;
-                CGPoint inside = [view convertPoint:inSelf fromView:self];
-                if ([view pointInside:inside withEvent:event]) past = [view hitTest:inside withEvent:event] ?: view;
-            });
-            if (past) return past;
-        }
-        UIView *video = SGRPlayerEpisodeVideoHit(player, [self convertPoint:inSelf toView:player]);
-        if (video) return video;
-        // Video, Switch to audio, and the rest of the player sit under this overlay. Hand those
-        // taps through instead of swallowing them.
-        return nil;
-    }
     CGPoint inPlayer = [self convertPoint:point toView:player];
     UIView *spotifyMore = SGRPlayerSpotifyMore(player);
     if (spotifyMore && !spotifyMore.hidden && spotifyMore.alpha > 0.05 && spotifyMore.userInteractionEnabled) {
@@ -194,16 +160,6 @@ void SGRPlayerPlaceControlReach(UIView *player) {
         reach.player = player;
         reach.backgroundColor = UIColor.clearColor;
         objc_setAssociatedObject(player, &kControlReachKey, reach, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    UIView *stage = SGRPlayerIsEpisode() ? SGRPlayerEpisodeStage(player) : nil;
-    UIView *branch = player;
-    while (stage && branch.superview && branch.superview != stage) branch = branch.superview;
-    if (stage && stage != player && branch.superview == stage && ![stage isKindOfClass:UIScrollView.class]) {
-        NSArray<UIView *> *order = stage.subviews;
-        NSUInteger at = [order indexOfObject:branch];
-        if (reach.superview != stage || at + 1 >= order.count || order[at + 1] != reach) [stage insertSubview:reach aboveSubview:branch];
-        if (!CGRectEqualToRect(reach.frame, stage.bounds)) reach.frame = stage.bounds;
-        return;
     }
     if (reach.superview != player) [player addSubview:reach];
     else if (player.subviews.lastObject != reach) [player bringSubviewToFront:reach];

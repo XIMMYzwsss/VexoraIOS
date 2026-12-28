@@ -45,10 +45,9 @@ static const CGFloat kVolumeMargin = 28;
 // And the controls go up this much over it, so the gaps above and below the volume row match.
 static const CGFloat kVolumeLift = 16;
 
-static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kReachKey;
+static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kReachKey, kDeviceNameKey;
 static __weak SGRGlyphButton *sg_lyricsGlyph;
-static UILabel *sg_deviceName;
-static __weak UIView *sg_deviceGlyph, *sg_deviceFooter;
+static __weak UILabel *sg_deviceName;
 static BOOL sg_deviceNameFaded;
 
 UIView *SGRPlayerDeviceNameLabel(void) {
@@ -235,13 +234,7 @@ static void restoreStack(void) {
 // Apple Music, measured on the reference shot: the bar sits about 34pt under the artist, and the
 // transport's middle about 86pt under the bar. The title keeps its own Music shift.
 void SGRPlayerPlaceStack(UIView *player) {
-    if (!player || SGRPlayerIsTransitioning()) return;
-    if (SGRPlayerIsEpisode()) {
-        if (!SGRPlayerLyricsOpen()) SGRPlayerLayoutEpisode(player);
-        return;
-    }
-    SGRPlayerLayoutEpisode(player);
-    if (player.bounds.size.height < 600) return;
+    if (!player || player.bounds.size.height < 600 || SGRPlayerIsTransitioning()) return;
     if (SGRPlayerLyricsOpen()) {
         restoreStack();
         return;
@@ -296,32 +289,9 @@ void SGRPlayerPlaceStack(UIView *player) {
     holdStack(duration, controls);
 }
 
-void SGRPlayerPlaceDeviceName(UIView *footer) {
-    UILabel *name = sg_deviceName;
-    UIView *glyph = sg_deviceGlyph;
-    UIView *player = footer.superview.superview;
-    if (!name || !player || footer != sg_deviceFooter) return;
-    if (name.superview != player) [player addSubview:name];
-    if (!glyph || ![glyph isDescendantOfView:footer]) return;
-    CGRect drawn = [glyph convertRect:glyph.bounds toView:player];
-    CGRect bounds = CGRectMake(0, 0, MIN(220, player.bounds.size.width - 48), 16);
-    CGPoint center = CGPointMake(CGRectGetMidX(drawn), CGRectGetMaxY(drawn) + 16);
-    if (!CGRectEqualToRect(name.bounds, bounds)) name.bounds = bounds;
-    if (!CGPointEqualToPoint(name.center, center)) name.center = center;
-    CGFloat alpha = sg_deviceNameFaded ? 0 : footer.alpha;
-    if (name.alpha != alpha) name.alpha = alpha;
-}
-
 static void lowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
-    if (SGRPlayerIsEpisode()) {
-        if (!window || row.bounds.size.width < 200 || SGRPlayerIsTransitioning()) return;
-        SGRPlayerPaintCover(stack);
-        SGRPlayerLayoutEpisode(row);
-        return;
-    }
-    SGRPlayerLayoutEpisode(row);
     if (![stack isKindOfClass:UIStackView.class] || !player || !window) return;
     if (row.bounds.size.width < 200 || player.bounds.size.height < 600 || SGRPlayerIsTransitioning()) return;
     // Where the stack put the row, the row's own transform left out, and where it belongs.
@@ -486,22 +456,25 @@ static void lowerRow(UIView *row) {
     lowerRow(host);
     coverConnect(arrangedAround(connect, host), glyph);
 
-    // One name for whichever footer is up: a mode change replaces the footer and left the old one's behind.
-    UILabel *name = sg_deviceName;
+    UIView *player = host.superview.superview;
+    UILabel *name = objc_getAssociatedObject(host, &kDeviceNameKey);
     if (!name) {
         name = [UILabel new];
         name.userInteractionEnabled = NO;
         name.textAlignment = NSTextAlignmentCenter;
         name.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
         name.textColor = [UIColor colorWithWhite:1 alpha:0.72];
-        sg_deviceName = name;
+        objc_setAssociatedObject(host, &kDeviceNameKey, name, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (host.window || !sg_deviceFooter.window) {
-        sg_deviceFooter = host;
-        sg_deviceGlyph = glyph;
-        name.text = deviceName;
-        name.hidden = deviceName.length == 0 || !glyph;
-        SGRPlayerPlaceDeviceName(host);
+    sg_deviceName = name;
+    if (player && name.superview != player) [player addSubview:name];
+    name.text = deviceName;
+    name.hidden = deviceName.length == 0 || !glyph;
+    if (glyph && player) {
+        CGRect drawn = [glyph convertRect:glyph.bounds toView:player];
+        name.bounds = CGRectMake(0, 0, MIN(220, player.bounds.size.width - 48), 16);
+        name.center = CGPointMake(CGRectGetMidX(drawn), CGRectGetMaxY(drawn) + 16);
+        name.alpha = sg_deviceNameFaded ? 0 : host.alpha;
     }
 
     static dispatch_once_t once;

@@ -150,8 +150,8 @@ static void raisePlayerChrome(UIView *host) {
 
 static void restorePlayerChrome(UIView *host) {
     if (!host) return;
-    SGRPlayerCoverList().alpha = (SGRPlayerIsEpisode() && !SGRPlayerEpisodeVideoShowing()) ? 0 : 1;
-    if (!SGRPlayerIsEpisode() || sg_floating.viewIfLoaded.alpha < 0.05) sg_floating.viewIfLoaded.alpha = 1;
+    SGRPlayerCoverList().alpha = 1;
+    sg_floating.viewIfLoaded.alpha = 1;
     sg_info.viewIfLoaded.alpha = 1;
     sg_info.viewIfLoaded.hidden = NO;
     UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
@@ -318,7 +318,7 @@ static CGFloat lyricsChromeTop(UIView *host, CGRect bar) {
         NSString *name = NSStringFromClass(owner.class);
         for (NSString *unit in names) {
             if (![name hasSuffix:unit]) continue;
-            top = MIN(top, CGRectGetMinY(SGRPlayerIsEpisode() ? SGFrameIn(view, host) : untransformed(view, host)));
+            top = MIN(top, CGRectGetMinY(untransformed(view, host)));
             break;
         }
     });
@@ -334,7 +334,7 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
     CGRect area = SGRPlayerArtworkAreaIn(host), cover = SGRPlayerCoverFrameIn(host);
     if (CGRectIsNull(area) || CGRectIsNull(cover)) return l;
-    CGRect row = untransformed(info, host), bar = SGRPlayerIsEpisode() ? SGFrameIn(duration, host) : untransformed(duration, host);
+    CGRect row = untransformed(info, host), bar = untransformed(duration, host);
     // The thumbnail takes the title's own leading edge, so the two line up down the page.
     CGFloat leading = title ? CGRectGetMinX(untransformed(title, host)) : CGRectGetMinX(area) + SGRSideMargin;
     l.cover = cover;
@@ -403,8 +403,7 @@ static void placeTitleRow(SGRLyricsLayout l) {
     [SGRowIn(info) layoutIfNeeded];
     CGFloat lift = sg_open ? l.lift : SGRPlayerMusicShift(), shift = sg_open ? l.shift : 0;
     CGAffineTransform rise = CGAffineTransformMakeTranslation(0, round(lift));
-    BOOL episode = !sg_open && SGRPlayerIsEpisode();
-    if (!episode && !CGAffineTransformEqualToTransform(info.transform, rise)) info.transform = rise;
+    if (!CGAffineTransformEqualToTransform(info.transform, rise)) info.transform = rise;
     UIView *title = sg_titleElement;
     if (!title) {
         placeLyricsMarquees(l);
@@ -822,7 +821,7 @@ static void setOpen(BOOL open, BOOL animated) {
         void (^done)(BOOL) = ^(BOOL finished) {
             (void)finished;
             [overlay removeFromSuperview];
-            SGRPlayerCoverList().alpha = (SGRPlayerIsEpisode() && !SGRPlayerEpisodeVideoShowing()) ? 0 : 1;
+            SGRPlayerCoverList().alpha = 1;
             sg_floating.viewIfLoaded.alpha = 1;
             SGRPlayerUpdateMusicShift(host);
             placeTitleRow(layoutIn(host));
@@ -886,13 +885,8 @@ static void keepPlayerLayout(void) {
     } else {
         replace();
     }
-    if (!sg_open && SGRPlayerIsEpisode()) {
-        placeLyricsWash(host);
-        SGRPlayerPlaceStack(host);
-    } else {
-        SGRPlayerPlaceStack(host);
-        placeLyricsWash(host);
-    }
+    SGRPlayerPlaceStack(host);
+    placeLyricsWash(host);
     SGRPlayerPlaceMoreBesideTitle(host);
     SGRPlayerPlaceControlReach(host);
     static NSUInteger ticks;
@@ -931,10 +925,9 @@ static void replace(void) {
     if (!host || sg_moving) return;   // a pass in the middle of the transition would cut it short
     if (!sg_open) {
         placeTitleRow(layoutIn(host));
-        if (!SGRPlayerIsEpisode() || sg_floating.viewIfLoaded.alpha < 0.05) sg_floating.viewIfLoaded.alpha = 1;
-        SGRPlayerCoverList().alpha = (SGRPlayerIsEpisode() && !SGRPlayerEpisodeVideoShowing()) ? 0 : 1;
+        sg_floating.viewIfLoaded.alpha = 1;
+        SGRPlayerCoverList().alpha = 1;
         placeLyricsWash(host);
-        if (SGRPlayerIsEpisode()) SGRPlayerLayoutEpisode(host);
         return;
     }
     SGRLyricsLayout l = layoutIn(host);
@@ -1223,7 +1216,7 @@ static void musicTitleRow(UIView *host) {
     UIView *duration = ((UIViewController *)self).viewIfLoaded;
     UIView *player = duration;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    if (player.bounds.size.height >= 600 || SGRPlayerIsEpisode()) SGRPlayerPlaceStack(player);
+    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
     replace();
 }
 %end
@@ -1235,12 +1228,6 @@ static void musicTitleRow(UIView *host) {
 - (void)viewDidLayoutSubviews {
     %orig;
     sg_floating = (UIViewController *)self;
-    UIView *host = ((UIViewController *)self).viewIfLoaded;
-    if (SGRPlayerIsEpisode() && host && !SGRPlayerLyricsOpen()) {
-        host.hidden = NO;
-        if (host.alpha < 0.05) host.alpha = 1;
-        host.userInteractionEnabled = YES;
-    }
     replace();
 }
 %end
