@@ -86,6 +86,18 @@ static void styleSquare(UIView *art) {
     art.alpha = 1;
 }
 
+static BOOL isCoverList(UIView *view) {
+    return [view isKindOfClass:UICollectionView.class] && view == SGRPlayerCoverList();
+}
+
+static void hideMusicCovers(UIView *player) {
+    UIView *list = SGRPlayerCoverList();
+    if (!list) return;
+    list.alpha = 0;
+    list.accessibilityElementsHidden = YES;
+    list.userInteractionEnabled = NO;
+}
+
 static void fitIntoSquare(UIView *art, UIView *player, CGRect square) {
     if (!art || !player) return;
     UIView *mover = art;
@@ -112,9 +124,23 @@ static void fitIntoSquare(UIView *art, UIView *player, CGRect square) {
 void SGRPlayerLayoutEpisode(UIView *player) {
     if (!player || player.bounds.size.height < 600 || !SGRPlayerIsEpisode() || SGRPlayerLyricsOpen()) return;
     CGRect square = musicSquareIn(player);
+    hideMusicCovers(player);
     UIView *art = episodeArtIn(player);
     if (art) fitIntoSquare(art, player, square);
     else sg_episodeSquare = square;
+    SGForEachView(player, ^(UIView *view) {
+        if (view == art || (art && ([art isDescendantOfView:view] || [view isDescendantOfView:art]))) return;
+        if (SGRPlayerCoverList() && (view == SGRPlayerCoverList() || [view isDescendantOfView:SGRPlayerCoverList()])) return;
+        CGRect frame = [view convertRect:view.bounds toView:player];
+        if (frame.size.width < 160 || frame.size.height < 160 || frame.size.height > player.bounds.size.height * 0.7) return;
+        if (CGRectGetMidY(frame) > CGRectGetMaxY(square) + 24) return;
+        NSString *name = NSStringFromClass(view.class);
+        if ([view isKindOfClass:UIImageView.class] || [name containsString:@"Image"] || [name containsString:@"Cover"]
+            || [name containsString:@"Video"] || [name containsString:@"Artwork"]) {
+            view.alpha = 0;
+            view.userInteractionEnabled = NO;
+        }
+    });
 
     static char kSliderKey, kPlayKey;
     UIView *slider = SGRFindByIdentifier(player, @"SPTNowPlayingSliderV2", &kSliderKey);
@@ -138,6 +164,7 @@ void SGRPlayerLayoutEpisode(UIView *player) {
         NSString *name = NSStringFromClass(view.class);
         if (![name containsString:@"Marquee"] && ![view isKindOfClass:UILabel.class]) return;
         NSString *ident = view.accessibilityIdentifier ?: @"";
+        if (isCoverList(view) || [view isDescendantOfView:SGRPlayerCoverList()]) return;
         if ([ident isEqualToString:@"now-playing-title-label"]
             || [ident isEqualToString:@"now-playing-subtitle-label"]
             || [ident containsString:@"now-playing-time"]) return;

@@ -251,6 +251,10 @@ void SGRPlayerPlaceStack(UIView *player) {
     if (!SGRPlayerIsEpisode() && CGRectGetMinY([slider convertRect:slider.bounds toView:player]) < 80) return;
 
     CGFloat artistBottom = CGRectGetMaxY([artist convertRect:artist.bounds toView:player]);
+    if (SGRPlayerIsEpisode()) {
+        CGRect square = SGRPlayerEpisodeCoverFrameIn(player);
+        if (!CGRectIsNull(square) && square.size.height > 80) artistBottom = CGRectGetMaxY(square) + 22;
+    }
     CGFloat sliderTop = CGRectGetMinY([slider convertRect:slider.bounds toView:player]);
     CGFloat durationMove = round((artistBottom + 34) - sliderTop);
     if (fabs(durationMove) >= 1) {

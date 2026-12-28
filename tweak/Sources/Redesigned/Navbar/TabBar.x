@@ -326,12 +326,6 @@ static CGRect pillIn(UIView *host, UITabBar *bar) {
     return CGRectMake(20, host.bounds.size.height - bottom - height, host.bounds.size.width - 40, height);
 }
 
-// The platter the tabs sat in before plus was split off. A shrunk bar's own platter is smaller.
-static CGRect dockPill(UIView *host, UITabBar *bar) {
-    if (sg_fullPill.size.width > host.bounds.size.width * 0.5) return sg_fullPill;
-    return pillIn(host, bar);
-}
-
 // UITabBar draws its platter inset from its bounds. Keep those insets so the split capsule stays the original size.
 static CGRect barFrameForPlatter(UIView *host, CGRect platter) {
     CGRect full = sg_fullPill.size.width > host.bounds.size.width * 0.5 ? sg_fullPill : platter;
@@ -351,15 +345,45 @@ static void place(UIView *view, CGRect frame) {
     if (!CGPointEqualToPoint(view.center, center)) view.center = center;
 }
 
+static CGRect fullWidthRow(UIView *host) {
+    CGFloat bottom = host.window.safeAreaInsets.bottom;
+    CGFloat height = 62;
+    return CGRectMake(16, MAX(0, host.bounds.size.height - bottom - height), MAX(0, host.bounds.size.width - 32), height);
+}
+
+static CGRect fullPill(UIView *host, UITabBar *bar) {
+    if (sg_fullPill.size.width > host.bounds.size.width * 0.7) return sg_fullPill;
+    if (!bar) return fullWidthRow(host);
+    BOOL splitting = sg_splitOn;
+    sg_splitOn = NO;
+    place(bar, host.bounds);
+    [bar layoutIfNeeded];
+    sg_splitOn = splitting;
+    CGRect pill = pillIn(host, bar);
+    if (pill.size.width > host.bounds.size.width * 0.7) {
+        sg_fullPill = pill;
+        return pill;
+    }
+    return fullWidthRow(host);
+}
+
+static void splitShapes(UIView *host, UITabBar *bar, CGRect *capsuleOut, CGRect *plusOut) {
+    CGRect pill = fullPill(host, bar);
+    CGFloat side = pill.size.height;
+    CGRect plus = CGRectMake(CGRectGetMaxX(pill) - side, CGRectGetMinY(pill), side, side);
+    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(plus) - kDockGap - CGRectGetMinX(pill), side);
+    if (capsuleOut) *capsuleOut = capsule;
+    if (plusOut) *plusOut = plus;
+}
+
 static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
     if (!host || !bar || sg_minimized || bar.sources.count < 2) {
         sg_splitOn = NO;
         return;
     }
-    CGRect pill = dockPill(host, bar);
-    CGFloat full = pill.size.height;
-    CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
-    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
+    CGRect capsule;
+    splitShapes(host, bar, &capsule, NULL);
+    sg_fullPill = fullPill(host, bar);
     sg_splitBar = barFrameForPlatter(host, capsule);
     sg_splitOn = YES;
     bar.clipsToBounds = YES;
@@ -391,14 +415,12 @@ static NSArray<SGRDockButton *> *dockButtons(UIView *stockBar) {
 static CGRect layoutDock(UIView *stockBar, UIView *host, UITabBar *bar, CGRect circles[2], CGRect shapes[2]) {
     NSArray<UIView *> *sources = ((SGRSystemTabBar *)bar).sources;
     NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
-    CGRect pill = dockPill(host, bar);
+    CGRect pill = fullPill(host, bar);
     CGFloat middle = CGRectGetMidY(pill);
     CGRect left = CGRectMake(CGRectGetMinX(pill), middle - kDockSize / 2, kDockSize, kDockSize);
     CGRect right = CGRectOffset(left, CGRectGetMaxX(pill) - CGRectGetMinX(pill) - kDockSize, 0);
-    // The bar's own shapes: the tabs' capsule, and the round search button at the end with a gap between them.
-    CGFloat full = pill.size.height;
-    CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
-    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
+    CGRect capsule, fullRight;
+    splitShapes(host, bar, &capsule, &fullRight);
     if (circles) { circles[0] = left; circles[1] = right; }
     if (shapes) { shapes[0] = capsule; shapes[1] = fullRight; }
     UIColor *accent = SGRAccent();
@@ -769,7 +791,8 @@ static void syncBar(UIView *stockBar) {
     if (host.superview != stockBar) [stockBar addSubview:host];
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
     if (host.window) {
-        sg_fullPill = pillIn(host, bar);
+        CGRect measured = pillIn(host, bar);
+        if (measured.size.width > host.bounds.size.width * 0.7) sg_fullPill = measured;
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         if (!sg_minimized && sources.count > 1) {
             splitBarAroundPlus(host, bar);
