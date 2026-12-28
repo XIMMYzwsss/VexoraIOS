@@ -60,6 +60,16 @@ CGRect SGRPlayerCoverFrameIn(UIView *host);
 CGRect SGRPlayerArtworkAreaIn(UIView *host);
 void SGRPlayerSetCoverHidden(BOOL hidden);
 CGFloat SGRPlayerCoverScale(void);
+// Podcasts and audiobooks use a different now-playing surface; the music layout stays as it is.
+BOOL SGRPlayerIsEpisode(void);
+void SGRPlayerLayoutEpisode(UIView *player);
+CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host);
+UIView *SGRPlayerEpisodeView(UIView *view);
+UIView *SGRPlayerEpisodeStage(UIView *view);
+NSArray<UIView *> *SGRPlayerEpisodeRows(void);
+UIView *SGRPlayerEpisodeVideoHit(UIView *player, CGPoint inPlayer);
+BOOL SGRPlayerEpisodeVideoShowing(void);
+void SGRPlayerPlaceDeviceName(UIView *footer);
 
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 
@@ -108,6 +118,7 @@ void SGRPlayerMotionLyricsChanged(void);
 void SGRPlayerMotionFieldLaidOut(void);
 void SGRPlayerMotionCoverLaidOut(void);
 BOOL SGRPlayerMotionShowing(void);
+BOOL SGRPlayerSpotifyVideoShowing(void);
 // The square cover over the field. Off while the background is already that artwork, and while lyrics are up.
 BOOL SGRPlayerSquareCoverShown(void);
 UIView *SGRPlayerMotionPreview(void (^arrived)(void));

@@ -12,6 +12,7 @@
 static char kCloseKey, kMoreKey, kGrabberKey, kContextIdKey, kMoreGlyphKey;
 static __weak UIView *sg_moreButton;
 static __weak UIView *sg_morePlayer;
+static __weak UIView *sg_moreHolder;
 static CGFloat sg_musicShift;
 static BOOL sg_openingMore;
 
@@ -41,6 +42,23 @@ UIView *SGRPlayerSpotifyMore(UIView *player) {
 // The title-row copy never opened the menu: it was a stand-in that tried to fire Spotify's hidden
 // button, and the title view and the lyrics overlay sat on top of that stand-in. Spotify's own
 // button works, so it is moved beside the title and left as the control the finger actually hits.
+// On an episode the ⋯ moves alone, so no chip or row it shares a holder with comes along onto the title.
+static UIView *episodeMoreHolder(UIView *more, UIView *player) {
+    UIView *holder = more;
+    for (UIView *view = more; view && view != player; view = view.superview) {
+        if (view.clipsToBounds) view.clipsToBounds = NO;
+        if (view.hidden) view.hidden = NO;
+        if (!view.userInteractionEnabled) view.userInteractionEnabled = YES;
+        UIView *parent = view.superview;
+        if (holder != view || !parent || parent == player) continue;
+        UIResponder *owner = parent.nextResponder;
+        if ([owner isKindOfClass:UIViewController.class] && ((UIViewController *)owner).viewIfLoaded == parent) continue;
+        if (parent.bounds.size.width > more.bounds.size.width + 24 || parent.bounds.size.height > more.bounds.size.height + 24) continue;
+        holder = parent;
+    }
+    return holder;
+}
+
 void SGRPlayerPlaceMoreBesideTitle(UIView *player) {
     if (!player) return;
     UIView *more = SGRPlayerSpotifyMore(player);
@@ -48,11 +66,25 @@ void SGRPlayerPlaceMoreBesideTitle(UIView *player) {
     sg_moreButton = more;
     showSpotifyMore(more);
     UIView *holder = more;
-    for (UIView *view = more; view && view != player; view = view.superview) {
-        view.clipsToBounds = NO;
-        view.hidden = NO;
-        view.userInteractionEnabled = YES;
-        if ([view.superview isKindOfClass:UIStackView.class]) holder = view;
+    if (SGRPlayerIsEpisode()) {
+        UIView *whole = SGRPlayerEpisodeView(player);
+        if (whole) player = whole;
+        if (!more.window || ![more isDescendantOfView:player]) {
+            UIView *found = findMore(player);
+            if (!found) return;
+            more = sg_moreButton = found;
+            showSpotifyMore(more);
+        }
+        holder = episodeMoreHolder(more, player);
+        UIView *stale = sg_moreHolder;
+        if (stale && stale != holder && [holder isDescendantOfView:stale]) stale.transform = CGAffineTransformIdentity;
+    } else {
+        for (UIView *view = more; view && view != player; view = view.superview) {
+            view.clipsToBounds = NO;
+            view.hidden = NO;
+            view.userInteractionEnabled = YES;
+            if ([view.superview isKindOfClass:UIStackView.class]) holder = view;
+        }
     }
     static char kTitleKey;
     UIView *title = SGRFindByIdentifier(player, @"now-playing-title-label", &kTitleKey);
@@ -65,6 +97,14 @@ void SGRPlayerPlaceMoreBesideTitle(UIView *player) {
     drawn.y -= holder.transform.ty;
     CGAffineTransform move = CGAffineTransformMakeTranslation(round(target.x - drawn.x), round(target.y - drawn.y));
     if (!CGAffineTransformEqualToTransform(holder.transform, move)) holder.transform = move;
+    if (sg_moreHolder && sg_moreHolder != holder && !SGRPlayerIsEpisode() && [sg_moreHolder isDescendantOfView:holder]) {
+        sg_moreHolder.transform = CGAffineTransformIdentity;
+        drawn = [more convertPoint:CGPointMake(CGRectGetMidX(more.bounds), CGRectGetMidY(more.bounds)) toView:player];
+        drawn.x -= holder.transform.tx;
+        drawn.y -= holder.transform.ty;
+        holder.transform = CGAffineTransformMakeTranslation(round(target.x - drawn.x), round(target.y - drawn.y));
+    }
+    sg_moreHolder = holder;
 }
 
 static void watchMore(UIViewController *unit) {
@@ -271,7 +311,8 @@ void SGRPlayerStripTopChrome(UIView *player) {
         NSString *ident = view.accessibilityIdentifier ?: @"";
         if ([ident isEqualToString:@"now-playing-title-label"] || [ident isEqualToString:@"now-playing-subtitle-label"]) return;
         if ([ident isEqualToString:@"Components.UI.ShuffleButton"] || [ident isEqualToString:@"Nowplaying-RepeatButton"]
-            || [ident isEqualToString:@"Components.ConnectButtonOutputSwitcher"] || [ident isEqualToString:@"QueueButtonNowPlaying"]) return;
+            || [ident isEqualToString:@"Components.ConnectButtonOutputSwitcher"] || [ident isEqualToString:@"QueueButtonNowPlaying"]
+            || [ident isEqualToString:@"nowplaying-audio-video-switch-button"] || [ident isEqualToString:@"nowplaying-npv-musicvideos-switch"]) return;
         BOOL inTitle = NO;
         for (UIView *walk = view; walk; walk = walk.superview) {
             if ([walk.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"]) {
@@ -280,6 +321,10 @@ void SGRPlayerStripTopChrome(UIView *player) {
             }
             UIResponder *owner = walk.nextResponder;
             if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"InformationElementsUnit"]) {
+                inTitle = YES;
+                break;
+            }
+            if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"FloatingElementsUnit"]) {
                 inTitle = YES;
                 break;
             }
@@ -296,6 +341,9 @@ void SGRPlayerStripTopChrome(UIView *player) {
         CGRect frame = [view convertRect:view.bounds toView:player];
         if (CGRectGetMidY(frame) > band || frame.size.height < 2) return;
         BOOL text = [view isKindOfClass:UILabel.class] || [NSStringFromClass(view.class) containsString:@"Marquee"];
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        if ([ident containsString:@"audio-video"] || [ident containsString:@"musicvideos-switch"]
+            || [label containsString:@"switch to video"] || [label containsString:@"switch to audio"]) return;
         BOOL pill = frame.size.height <= 40 && frame.size.width >= 72 && frame.size.width <= player.bounds.size.width - 70
             && fabs(CGRectGetMidX(frame) - CGRectGetMidX(player.bounds)) < 36;
         BOOL ours = [view isKindOfClass:NSClassFromString(@"SGRGlyphButton")];
@@ -321,6 +369,16 @@ void SGRPlayerStripTopChrome(UIView *player) {
             if (child == objc_getAssociatedObject(player, &kGrabberKey)) continue;
             if (sg_moreButton && (child == sg_moreButton || [sg_moreButton isDescendantOfView:child])) {
                 showSpotifyMore(sg_moreButton);
+                if (SGRPlayerIsEpisode() && child != sg_moreButton) {
+                    UIView *alone = episodeMoreHolder(sg_moreButton, view);
+                    for (UIView *walk = alone; walk && walk != view; walk = walk.superview) {
+                        for (UIView *sibling in walk.superview.subviews) {
+                            if (sibling == walk || sibling.bounds.size.width < 8) continue;
+                            if (sibling.alpha != 0) sibling.alpha = 0;
+                            sibling.userInteractionEnabled = NO;
+                        }
+                    }
+                }
                 continue;
             }
             child.alpha = 0;

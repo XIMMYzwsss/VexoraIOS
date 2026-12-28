@@ -50,10 +50,11 @@ static UIView *coverIn(UIView *tilt) {
 }
 
 static BOOL inCoverCell(UIView *tilt) {
-    static Class cell;
+    static Class cell, legacy;
     if (!cell) cell = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
+    if (!legacy) legacy = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl22LegacyCoverArtCellImpl");
     for (UIView *v = tilt.superview; v; v = v.superview) {
-        if ([v isKindOfClass:cell]) return YES;
+        if ((cell && [v isKindOfClass:cell]) || (legacy && [v isKindOfClass:legacy])) return YES;
     }
     return NO;
 }
@@ -92,7 +93,8 @@ CGRect SGRPlayerCoverFrameIn(UIView *host) {
     UIView *tilt = showingTilt();
     UIView *cover = coverIn(tilt);
     // The cover's own transform is the paused shrink, which is what the eye sees it at.
-    return cover && host ? [host convertRect:cover.bounds fromView:cover] : CGRectNull;
+    if (cover && host) return [host convertRect:cover.bounds fromView:cover];
+    return SGRPlayerIsEpisode() ? SGRPlayerEpisodeCoverFrameIn(host) : CGRectNull;
 }
 
 CGFloat SGRPlayerCoverScale(void) {

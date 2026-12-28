@@ -370,8 +370,11 @@ static CGRect fullPill(UIView *host, UITabBar *bar) {
 static void splitShapes(UIView *host, UITabBar *bar, CGRect *capsuleOut, CGRect *plusOut) {
     CGRect pill = fullPill(host, bar);
     CGFloat side = pill.size.height;
-    CGRect plus = CGRectMake(CGRectGetMaxX(pill) - side, CGRectGetMinY(pill), side, side);
-    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(plus) - kDockGap - CGRectGetMinX(pill), side);
+    // Keep a little room at each side, and leave the plus circle its own place on the right.
+    CGFloat left = kSideInset;
+    CGFloat plusX = host.bounds.size.width - kSideInset - side;
+    CGRect plus = CGRectMake(plusX, CGRectGetMinY(pill), side, side);
+    CGRect capsule = CGRectMake(left, CGRectGetMinY(pill), MAX(side, plusX - kDockGap - left), side);
     if (capsuleOut) *capsuleOut = capsule;
     if (plusOut) *plusOut = plus;
 }
@@ -429,29 +432,6 @@ static void alignPlus(UIView *host, UITabBar *bar, CGRect *capsule, CGRect *plus
     *plus = CGRectMake(x, CGRectGetMinY(platter), side, side);
 }
 
-// Pulls the capsule to the left edge and stretches it until the plus circle sits by the right edge.
-static void fitSplitBar(UIView *host, SGRSystemTabBar *bar) {
-    static BOOL fitting;
-    if (fitting || !host || !bar || !sg_splitOn) return;
-    fitting = YES;
-    for (NSUInteger pass = 0; pass < 2; pass++) {
-        [bar layoutIfNeeded];
-        CGRect platter = drawnPlatter(host, bar);
-        if (CGRectIsNull(platter) || platter.size.height < 40) break;
-        CGFloat side = platter.size.height;
-        CGFloat wantRight = host.bounds.size.width - kSideInset - side - kDockGap;
-        CGFloat shift = kSideInset - CGRectGetMinX(platter);
-        CGFloat grow = wantRight - CGRectGetMaxX(platter);
-        if (fabs(shift) < 0.5 && fabs(grow) < 0.5) break;
-        CGRect frame = [bar convertRect:bar.bounds toView:host];
-        frame.origin.x += shift;
-        frame.size.width = MAX(side + 40, frame.size.width + grow);
-        place(bar, frame);
-        sg_splitBar = frame;
-    }
-    fitting = NO;
-}
-
 static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
     if (!host || !bar || sg_minimized || bar.sources.count < 2) {
         sg_splitOn = NO;
@@ -464,7 +444,6 @@ static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
     sg_splitOn = YES;
     bar.clipsToBounds = YES;
     place(bar, sg_splitBar);
-    fitSplitBar(host, bar);
 }
 
 static NSArray<SGRDockButton *> *dockButtons(UIView *stockBar) {
@@ -626,7 +605,6 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
             || fabs(self.center.x - CGRectGetMidX(sg_splitBar)) > 0.5)) {
         place(self, sg_splitBar);
     }
-    if (sg_splitOn && !sg_minimized) fitSplitBar(self.superview, self);
     UIView *host = self.superview, *stockBar = self.stockBar;
     NSArray<SGRDockButton *> *buttons = stockBar ? objc_getAssociatedObject(stockBar, &kDockKey) : nil;
     if (sg_splitOn && !sg_minimized && host && buttons.count > 1 && buttons[1].superview == host) {
