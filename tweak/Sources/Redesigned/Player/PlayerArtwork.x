@@ -261,11 +261,6 @@ static void watchHold(UIView *tilt) {
     [sg_tilts addObject:tilt];
     watchHold(tilt);
     SGRPlayerMotionCoverLaidOut();
-    if (SGRPlayerIsEpisode()) {
-        UIView *host = tilt;
-        while (host.superview && host.bounds.size.height < 600) host = host.superview;
-        if (host.bounds.size.height >= 600) SGRPlayerLayoutEpisode(host);
-    }
     // The cover fills the tilt view (01.txt:37); bounds and center, unlike a frame, hold under the scale.
     CGRect bounds = tilt.bounds;
     CGPoint middle = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));

@@ -127,6 +127,25 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     });
     if (moreHit) return moreHit;
     if (hideHit) return hideHit;
+    if (SGRPlayerIsEpisode()) {
+        for (UIView *row in SGRPlayerEpisodeRows()) {
+            if (!row.window || row.hidden || row.alpha < 0.05 || !row.userInteractionEnabled) continue;
+            CGPoint local = [row convertPoint:inPlayer fromView:player];
+            UIView *hit = [row hitTest:local withEvent:event];
+            if (hit && hit != row) return hit;
+            // A slider or button drawn past its row's bounds.
+            __block UIView *past = nil;
+            SGForEachView(row, ^(UIView *view) {
+                if (past || view == row || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
+                NSString *name = NSStringFromClass(view.class);
+                if (![view isKindOfClass:UIControl.class] && ![name containsString:@"Slider"] && ![name containsString:@"Scrubber"]) return;
+                CGPoint inside = [view convertPoint:inPlayer fromView:player];
+                if ([view pointInside:inside withEvent:event]) past = [view hitTest:inside withEvent:event];
+            });
+            if (past) return past;
+        }
+        return nil;
+    }
     NSArray<NSString *> *units = @[
         @"FooterElementsUnit",
         @"PlaybackControlsElementsUnit",
@@ -160,6 +179,16 @@ void SGRPlayerPlaceControlReach(UIView *player) {
         reach.player = player;
         reach.backgroundColor = UIColor.clearColor;
         objc_setAssociatedObject(player, &kControlReachKey, reach, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIView *stage = SGRPlayerIsEpisode() ? SGRPlayerEpisodeStage(player) : nil;
+    UIView *branch = player;
+    while (stage && branch.superview && branch.superview != stage) branch = branch.superview;
+    if (stage && stage != player && branch.superview == stage && ![stage isKindOfClass:UIScrollView.class]) {
+        NSArray<UIView *> *order = stage.subviews;
+        NSUInteger at = [order indexOfObject:branch];
+        if (reach.superview != stage || at + 1 >= order.count || order[at + 1] != reach) [stage insertSubview:reach aboveSubview:branch];
+        if (!CGRectEqualToRect(reach.frame, stage.bounds)) reach.frame = stage.bounds;
+        return;
     }
     if (reach.superview != player) [player addSubview:reach];
     else if (player.subviews.lastObject != reach) [player bringSubviewToFront:reach];

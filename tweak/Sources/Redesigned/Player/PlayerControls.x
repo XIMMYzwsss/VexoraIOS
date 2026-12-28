@@ -225,7 +225,7 @@ static void playGlyph(UIView *host) {
             holder.userInteractionEnabled = YES;
         }
     }
-    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
+    if (player.bounds.size.height >= 600 || SGRPlayerIsEpisode()) SGRPlayerPlaceStack(player);
 }
 %end
 
@@ -460,7 +460,7 @@ static void watchSlider(UIView *host) {
     styleProgress(progress);
     UIView *player = host;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    if (player.bounds.size.height >= 600) SGRPlayerPlaceStack(player);
+    if (player.bounds.size.height >= 600 || SGRPlayerIsEpisode()) SGRPlayerPlaceStack(player);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     // Whether Spotify's font has digits of one width shows in the descriptor's feature settings.

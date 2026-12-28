@@ -376,6 +376,59 @@ static void splitShapes(UIView *host, UITabBar *bar, CGRect *capsuleOut, CGRect 
     if (plusOut) *plusOut = plus;
 }
 
+// The capsule the split bar actually draws, in the host's coordinates. CGRectNull until UIKit has built it.
+static CGRect drawnPlatter(UIView *host, UITabBar *bar) {
+    __block CGRect named = CGRectNull, inset = CGRectNull, any = CGRectNull, buttons = CGRectNull;
+    CGFloat barWidth = bar.bounds.size.width;
+    SGForEachView(bar, ^(UIView *v) {
+        if (v == bar || v.hidden || v.alpha < 0.05) return;
+        CGSize size = v.bounds.size;
+        NSString *name = NSStringFromClass(v.class);
+        if ([name containsString:@"TabButton"] && size.width > 20 && size.height > 20) {
+            buttons = CGRectUnion(buttons, [v convertRect:v.bounds toView:host]);
+            return;
+        }
+        if (size.width < barWidth * 0.4 || size.width > barWidth + 1 || size.height < 44 || size.height > 80) return;
+        CGRect frame = [v convertRect:v.bounds toView:host];
+        if ([name containsString:@"Platter"]) {
+            if (CGRectIsNull(named) || frame.size.width > named.size.width) named = frame;
+            return;
+        }
+        if (size.width < barWidth - 8) {
+            if (CGRectIsNull(inset) || frame.size.width * frame.size.height > inset.size.width * inset.size.height) inset = frame;
+        } else if (CGRectIsNull(any) || frame.size.width * frame.size.height > any.size.width * any.size.height) {
+            any = frame;
+        }
+    });
+    if (!CGRectIsNull(inset) && !CGRectIsNull(buttons) && inset.size.width < buttons.size.width - 1) inset = CGRectNull;
+    CGRect platter = !CGRectIsNull(named) ? named : !CGRectIsNull(inset) ? inset : any;
+    if (CGRectIsNull(buttons)) return platter;
+    // The tabs sit in the middle of the capsule, so a wrapper that is off from them is not the capsule.
+    if (CGRectIsNull(platter) || fabs(CGRectGetMidY(platter) - CGRectGetMidY(buttons)) > 6) {
+        CGFloat side = CGRectIsNull(platter) ? 62 : platter.size.height;
+        CGFloat left = CGRectIsNull(platter) ? CGRectGetMinX(buttons) - 4 : CGRectGetMinX(platter);
+        CGFloat width = CGRectIsNull(platter) ? buttons.size.width + 8 : platter.size.width;
+        return CGRectMake(left, CGRectGetMidY(buttons) - side / 2, width, side);
+    }
+    return platter;
+}
+
+// Puts the plus circle level with the drawn capsule and right beside it.
+static void alignPlus(UIView *host, UITabBar *bar, CGRect *capsule, CGRect *plus) {
+    CGRect platter = drawnPlatter(host, bar);
+    if (CGRectIsNull(platter) || platter.size.height < 40) {
+        // iOS 26 floats its 62pt capsule 21pt over the bottom of the bar.
+        CGRect frame = [bar convertRect:bar.bounds toView:host];
+        CGFloat side = 62;
+        CGFloat bottom = host.safeAreaInsets.bottom > 0 ? 21 : 8;
+        platter = CGRectMake(CGRectGetMinX(frame) + 21, CGRectGetMaxY(frame) - bottom - side, MAX(0, frame.size.width - 42), side);
+    }
+    CGFloat side = platter.size.height;
+    CGFloat x = MIN(CGRectGetMaxX(platter) + kDockGap, host.bounds.size.width - side - 8);
+    *capsule = platter;
+    *plus = CGRectMake(x, CGRectGetMinY(platter), side, side);
+}
+
 static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
     if (!host || !bar || sg_minimized || bar.sources.count < 2) {
         sg_splitOn = NO;
@@ -416,11 +469,16 @@ static CGRect layoutDock(UIView *stockBar, UIView *host, UITabBar *bar, CGRect c
     NSArray<UIView *> *sources = ((SGRSystemTabBar *)bar).sources;
     NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
     CGRect pill = fullPill(host, bar);
+    CGRect capsule, fullRight;
+    splitShapes(host, bar, &capsule, &fullRight);
+    if (sg_splitOn && sources.count > 1) {
+        alignPlus(host, bar, &capsule, &fullRight);
+        pill.origin.y = fullRight.origin.y;
+        pill.size.height = fullRight.size.height;
+    }
     CGFloat middle = CGRectGetMidY(pill);
     CGRect left = CGRectMake(CGRectGetMinX(pill), middle - kDockSize / 2, kDockSize, kDockSize);
     CGRect right = CGRectOffset(left, CGRectGetMaxX(pill) - CGRectGetMinX(pill) - kDockSize, 0);
-    CGRect capsule, fullRight;
-    splitShapes(host, bar, &capsule, &fullRight);
     if (circles) { circles[0] = left; circles[1] = right; }
     if (shapes) { shapes[0] = capsule; shapes[1] = fullRight; }
     UIColor *accent = SGRAccent();
@@ -460,6 +518,10 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     SGRSystemTabBar *bar = objc_getAssociatedObject(stockBar, &kBarKey);
     if (!host || !bar || !host.window) return;
     BOOL minimized = sg_minimized;
+    if (!minimized && bar.sources.count > 1) {
+        splitBarAroundPlus(host, bar);
+        [bar layoutIfNeeded];
+    }
     CGRect circles[2], shapes[2];
     CGRect row = layoutDock(stockBar, host, bar, circles, shapes);
     // Blocks cannot capture C arrays under ARC; copy the four CGRect values into scalar locals.
@@ -537,6 +599,13 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
         && (fabs(self.bounds.size.width - sg_splitBar.size.width) > 0.5
             || fabs(self.center.x - CGRectGetMidX(sg_splitBar)) > 0.5)) {
         place(self, sg_splitBar);
+    }
+    UIView *host = self.superview, *stockBar = self.stockBar;
+    NSArray<SGRDockButton *> *buttons = stockBar ? objc_getAssociatedObject(stockBar, &kDockKey) : nil;
+    if (sg_splitOn && !sg_minimized && host && buttons.count > 1 && buttons[1].superview == host) {
+        CGRect capsule = CGRectNull, plus = CGRectNull;
+        alignPlus(host, self, &capsule, &plus);
+        if (!CGRectIsNull(plus)) place(buttons[1], plus);
     }
 }
 
@@ -793,9 +862,12 @@ static void syncBar(UIView *stockBar) {
     if (host.window) {
         CGRect measured = pillIn(host, bar);
         if (measured.size.width > host.bounds.size.width * 0.7) sg_fullPill = measured;
-        CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         if (!sg_minimized && sources.count > 1) {
             splitBarAroundPlus(host, bar);
+            [bar layoutIfNeeded];
+        }
+        CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
+        if (!sg_minimized && sources.count > 1) {
             NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
             buttons[0].alpha = 0;
             buttons[0].userInteractionEnabled = NO;

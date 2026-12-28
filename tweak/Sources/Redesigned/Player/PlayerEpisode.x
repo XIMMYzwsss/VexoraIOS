@@ -1,13 +1,19 @@
-// Podcast and audiobook now playing: Spotify draws a full-bleed episode surface, and the music
-// player's title, progress and transport then land on top of it. Music stays on its own path.
-// Episodes get the same square artwork, title under it, progress, skip 15/30 and footer.
+// Podcast and audiobook now playing. Spotify gives episodes a shorter player view and a chapter slider of
+// their own, so the music layout left the rows bunched in the upper half of the screen and on top of each
+// other. Episodes are laid out here against the whole screen, from the footer up. Music stays on its own path.
+#import <math.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
 
-static const CGFloat kEpisodeCoverMin = 160;
-static __weak UIView *sg_episodeArt;
+static NSString *const kScrollList = @"scrolling_npv_collection_view_accessibility_identifier";
+
+static __weak UIView *sg_player, *sg_stage;
+static __weak UIView *sg_info, *sg_duration, *sg_controls, *sg_footer, *sg_floating;
+static __weak UIView *sg_hiddenList;
+static NSHashTable<UIView *> *sg_moved, *sg_unclipped;
+static BOOL sg_laying;
 static CGRect sg_episodeSquare;
 
 BOOL SGRPlayerIsEpisode(void) {
@@ -15,207 +21,349 @@ BOOL SGRPlayerIsEpisode(void) {
     return [uri hasPrefix:@"spotify:episode:"] || [uri hasPrefix:@"spotify:show:"];
 }
 
-static UIView *playerOf(UIView *view) {
-    UIView *player = view;
-    while (player.superview && player.bounds.size.height < 600) player = player.superview;
-    return player.bounds.size.height >= 600 ? player : nil;
+static NSString *unitName(UIView *view) {
+    UIResponder *owner = view.nextResponder;
+    if (![owner isKindOfClass:UIViewController.class] || ((UIViewController *)owner).viewIfLoaded != view) return nil;
+    return NSStringFromClass(owner.class);
 }
 
-static CGRect musicSquareIn(UIView *player) {
-    CGFloat side = MIN(player.bounds.size.width - 48, player.bounds.size.height * 0.42);
-    side = MAX(220, side);
-    CGFloat x = round((player.bounds.size.width - side) / 2);
-    CGFloat y = round(MAX(player.safeAreaInsets.top + 28, 72));
-    return CGRectMake(x, y, side, side);
-}
-
-static UIView *largestArtIn(UIView *root) {
-    __block UIView *best = nil;
-    __block CGFloat bestArea = 0;
-    SGForEachView(root, ^(UIView *view) {
-        if (view.hidden || view.alpha < 0.05) return;
-        CGFloat w = view.bounds.size.width, h = view.bounds.size.height;
-        if (w < kEpisodeCoverMin || h < kEpisodeCoverMin) return;
-        NSString *name = NSStringFromClass(view.class);
-        BOOL art = [view isKindOfClass:UIImageView.class]
-            || [name containsString:@"ImageView"]
-            || [name containsString:@"CoverArt"]
-            || [name containsString:@"Video"]
-            || [name containsString:@"Artwork"];
-        if (!art) return;
-        CGFloat area = w * h;
-        if (area > bestArea) {
-            bestArea = area;
-            best = view;
+static UIView *nowPlayingViewOf(UIView *view) {
+    static Class controller;
+    if (!controller) controller = NSClassFromString(@"_TtC19NowPlaying_ViewImpl24NowPlayingViewController");
+    for (UIView *walk = view; walk; walk = walk.superview) {
+        UIResponder *owner = walk.nextResponder;
+        if (controller && [owner isKindOfClass:controller] && ((UIViewController *)owner).viewIfLoaded == walk) return walk;
+        if ([walk.accessibilityIdentifier isEqualToString:kScrollList] && walk != view) {
+            UIView *cell = view;
+            while (cell.superview && cell.superview != walk) cell = cell.superview;
+            return cell;
         }
-    });
-    return best;
+    }
+    return sg_player.window && [view isDescendantOfView:sg_player] ? sg_player : nil;
 }
 
-static UIView *episodeArtIn(UIView *player) {
+// The full-screen view the player sits in. It moves with the player while it is pulled down.
+static UIView *stageOf(UIView *player) {
+    UIWindow *window = player.window;
+    if (!window) return nil;
+    CGFloat full = window.bounds.size.height - 2;
+    UIView *fallback = nil;
+    for (UIView *walk = player; walk && walk != window; walk = walk.superview) {
+        if ([walk.accessibilityIdentifier isEqualToString:kScrollList]) {
+            UIView *outer = walk.superview;
+            if (outer && outer != window && outer.bounds.size.height >= full) return outer;
+            return walk;
+        }
+        if (!fallback && walk.bounds.size.height >= full && ![walk isKindOfClass:UIScrollView.class]) fallback = walk;
+    }
+    return fallback ?: player;
+}
+
+UIView *SGRPlayerEpisodeView(UIView *view) {
+    return SGRPlayerIsEpisode() ? nowPlayingViewOf(view) : nil;
+}
+
+UIView *SGRPlayerEpisodeStage(UIView *view) {
+    if (!SGRPlayerIsEpisode()) return nil;
+    UIView *player = nowPlayingViewOf(view);
+    return player ? stageOf(player) : nil;
+}
+
+static BOOL shownIn(UIView *view, UIView *root) {
+    for (UIView *walk = view; walk && walk != root; walk = walk.superview) {
+        if (walk.hidden || walk.alpha < 0.05) return NO;
+    }
+    return YES;
+}
+
+static void findUnits(UIView *player) {
+    __block UIView *info = nil, *duration = nil, *controls = nil, *footer = nil, *floating = nil;
+    SGForEachView(player, ^(UIView *view) {
+        NSString *name = unitName(view);
+        if (!name || ![name containsString:@"NowPlaying_ModesImpl"]) return;
+        if (view.hidden || view.bounds.size.width < 100) return;
+        if ([name hasSuffix:@"InformationElementsUnit"]) { if (!info || view.bounds.size.height > 1) info = view; }
+        else if ([name hasSuffix:@"DurationElementUnit"]) { if (!duration || view.bounds.size.height > 1) duration = view; }
+        else if ([name hasSuffix:@"PlaybackControlsElementsUnit"]) { if (!controls || view.bounds.size.height > 1) controls = view; }
+        else if ([name hasSuffix:@"FooterElementsUnit"]) { if (!footer || view.bounds.size.height > 1) footer = view; }
+        else if ([name hasSuffix:@"FloatingElementsUnit"]) { if (!floating || view.bounds.size.height > 1) floating = view; }
+    });
+    sg_info = info;
+    sg_duration = duration;
+    sg_controls = controls;
+    sg_footer = footer;
+    sg_floating = floating;
+}
+
+static UIView *byIdentifier(UIView *root, NSArray<NSString *> *identifiers) {
+    __block UIView *found = nil;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || view.bounds.size.width < 4 || view.bounds.size.height < 2) return;
+        NSString *ident = view.accessibilityIdentifier;
+        if (ident && [identifiers containsObject:ident] && shownIn(view, root)) found = view;
+    });
+    return found;
+}
+
+// What a unit actually draws, in the stage's coordinates, without the empty padding around it.
+static CGRect drawnIn(UIView *unit, UIView *stage) {
+    __block CGRect content = CGRectNull;
+    CGRect own = [unit convertRect:unit.bounds toView:stage];
+    SGForEachView(unit, ^(UIView *view) {
+        if (view == unit) return;
+        CGSize size = view.bounds.size;
+        if (size.width < 2 || size.height < 2 || size.height > 140) return;
+        NSString *name = NSStringFromClass(view.class);
+        BOOL drawn = [view isKindOfClass:UILabel.class] || [view isKindOfClass:UIImageView.class]
+            || [view isKindOfClass:UIControl.class] || [view isKindOfClass:UISlider.class]
+            || [name containsString:@"Icon"] || [name containsString:@"Slider"] || [name containsString:@"Scrubber"]
+            || [name containsString:@"Marquee"] || [name containsString:@"Button"] || [name containsString:@"Glyph"]
+            || [name containsString:@"Segment"] || [name containsString:@"Progress"]
+            || (size.height <= 8 && size.width > unit.bounds.size.width * 0.5);
+        if (!drawn || !shownIn(view, unit)) return;
+        if ([view isKindOfClass:UILabel.class]) {
+            UILabel *label = (UILabel *)view;
+            if (!label.text.length && !label.attributedText.length) return;
+        }
+        CGRect frame = [view convertRect:view.bounds toView:stage];
+        if (CGRectGetMaxY(frame) < CGRectGetMinY(own) - 40 || CGRectGetMinY(frame) > CGRectGetMaxY(own) + 40) return;
+        content = CGRectUnion(content, frame);
+    });
+    return content;
+}
+
+static CGRect contentIn(UIView *unit, UIView *stage) {
+    CGRect content = drawnIn(unit, stage);
+    return CGRectIsNull(content) ? [unit convertRect:unit.bounds toView:stage] : content;
+}
+
+static void moveUnit(UIView *unit, CGFloat from, CGFloat to) {
+    if (!unit) return;
+    CGAffineTransform transform = CGAffineTransformMakeTranslation(0, round(unit.transform.ty + (to - from)));
+    if (fabs(transform.ty - unit.transform.ty) >= 1 || unit.transform.tx != 0 || unit.transform.a != 1) unit.transform = transform;
+    [sg_moved addObject:unit];
+}
+
+static void unclip(UIView *view, UIView *stage) {
+    for (UIView *walk = view; walk && walk != stage; walk = walk.superview) {
+        if (!walk.clipsToBounds) continue;
+        walk.clipsToBounds = NO;
+        [sg_unclipped addObject:walk];
+    }
+}
+
+static void restoreEpisode(void) {
+    if (!sg_moved && !sg_unclipped && !sg_hiddenList) return;
+    for (UIView *view in sg_moved.allObjects) view.transform = CGAffineTransformIdentity;
+    for (UIView *view in sg_unclipped.allObjects) view.clipsToBounds = YES;
+    UIView *list = sg_hiddenList;
+    if (list) {
+        list.alpha = 1;
+        list.userInteractionEnabled = YES;
+        list.accessibilityElementsHidden = NO;
+    }
+    sg_hiddenList = nil;
+    sg_moved = nil;
+    sg_unclipped = nil;
+    UIView *footer = sg_footer;
+    sg_info = sg_duration = sg_controls = sg_footer = sg_floating = nil;
+    [footer setNeedsLayout];
+}
+
+void SGRPlayerLayoutEpisode(UIView *view) {
+    if (!SGRPlayerIsEpisode()) {
+        restoreEpisode();
+        return;
+    }
+    if (sg_laying || !view.window || SGRPlayerIsTransitioning() || SGRPlayerLyricsOpen()) return;
+    UIView *player = nowPlayingViewOf(view);
+    if (!player || player.bounds.size.height < 300) return;
+    UIView *stage = stageOf(player);
+    if (!stage) return;
+    sg_laying = YES;
+    sg_player = player;
+    sg_stage = stage;
+    if (!sg_moved) sg_moved = [NSHashTable weakObjectsHashTable];
+    if (!sg_unclipped) sg_unclipped = [NSHashTable weakObjectsHashTable];
+
+    findUnits(player);
+    UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
+
     UIView *list = SGRPlayerCoverList();
     if (list) {
-        UIView *art = largestArtIn(list);
-        if (art) return art;
-    }
-    static Class vertical, video, legacy, cell;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        vertical = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl31VerticalVideoCellImplementation");
-        video = NSClassFromString(@"_TtC22NowPlaying_ElementsKit14VideoElementUI");
-        legacy = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl22LegacyCoverArtCellImpl");
-        cell = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl");
-    });
-    __block UIView *found = nil;
-    SGForEachView(player, ^(UIView *view) {
-        if (found || view.hidden) return;
-        if ((vertical && [view isKindOfClass:vertical]) || (video && [view isKindOfClass:video])
-            || (legacy && [view isKindOfClass:legacy]) || (cell && [view isKindOfClass:cell])) {
-            found = largestArtIn(view) ?: view;
-        }
-    });
-    return found ?: largestArtIn(player);
-}
-
-static void styleSquare(UIView *art) {
-    if (!art) return;
-    art.layer.cornerRadius = SGRRadiusArtwork;
-    art.layer.cornerCurve = kCACornerCurveContinuous;
-    art.clipsToBounds = YES;
-    art.hidden = NO;
-    art.alpha = 1;
-}
-
-static BOOL isCoverList(UIView *view) {
-    return [view isKindOfClass:UICollectionView.class] && view == SGRPlayerCoverList();
-}
-
-static void hideMusicCovers(UIView *player) {
-    UIView *list = SGRPlayerCoverList();
-    if (!list) return;
-    list.alpha = 0;
-    list.accessibilityElementsHidden = YES;
-    list.userInteractionEnabled = NO;
-}
-
-static void fitIntoSquare(UIView *art, UIView *player, CGRect square) {
-    if (!art || !player) return;
-    UIView *mover = art;
-    for (UIView *walk = art; walk && walk != player; walk = walk.superview) {
-        if ([walk isKindOfClass:UICollectionViewCell.class] || walk.bounds.size.width >= player.bounds.size.width - 2) {
-            mover = walk;
-            break;
-        }
-    }
-    CGRect drawn = [mover convertRect:mover.bounds toView:player];
-    if (drawn.size.width < 8 || drawn.size.height < 8) return;
-    CGFloat scale = MIN(square.size.width / drawn.size.width, square.size.height / drawn.size.height);
-    CGFloat tx = CGRectGetMidX(square) - CGRectGetMidX(drawn);
-    CGFloat ty = CGRectGetMidY(square) - CGRectGetMidY(drawn);
-    CGAffineTransform transform = CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale),
-                                                         CGAffineTransformMakeTranslation(tx, ty));
-    if (!CGAffineTransformEqualToTransform(mover.transform, transform)) mover.transform = transform;
-    mover.clipsToBounds = YES;
-    styleSquare(art);
-    sg_episodeArt = art;
-    sg_episodeSquare = square;
-}
-
-void SGRPlayerLayoutEpisode(UIView *player) {
-    if (!player || player.bounds.size.height < 600 || !SGRPlayerIsEpisode() || SGRPlayerLyricsOpen()) return;
-    CGRect square = musicSquareIn(player);
-    hideMusicCovers(player);
-    UIView *art = episodeArtIn(player);
-    if (art) fitIntoSquare(art, player, square);
-    else sg_episodeSquare = square;
-    SGForEachView(player, ^(UIView *view) {
-        if (view == art || (art && ([art isDescendantOfView:view] || [view isDescendantOfView:art]))) return;
-        if (SGRPlayerCoverList() && (view == SGRPlayerCoverList() || [view isDescendantOfView:SGRPlayerCoverList()])) return;
-        CGRect frame = [view convertRect:view.bounds toView:player];
-        if (frame.size.width < 160 || frame.size.height < 160 || frame.size.height > player.bounds.size.height * 0.7) return;
-        if (CGRectGetMidY(frame) > CGRectGetMaxY(square) + 24) return;
-        NSString *name = NSStringFromClass(view.class);
-        if ([view isKindOfClass:UIImageView.class] || [name containsString:@"Image"] || [name containsString:@"Cover"]
-            || [name containsString:@"Video"] || [name containsString:@"Artwork"]) {
-            view.alpha = 0;
-            view.userInteractionEnabled = NO;
-        }
-    });
-
-    static char kSliderKey, kPlayKey;
-    UIView *slider = SGRFindByIdentifier(player, @"SPTNowPlayingSliderV2", &kSliderKey);
-    UIView *play = SGRFindByIdentifier(player, @"SPTNowPlayingPlayButton", &kPlayKey);
-    if (slider) {
-        slider.hidden = NO;
-        slider.alpha = 1;
-        slider.userInteractionEnabled = YES;
-        for (UIView *walk = slider.superview; walk && walk != player; walk = walk.superview) {
-            walk.hidden = NO;
-            if (walk.alpha < 0.05) walk.alpha = 1;
-        }
-    }
-    if (play) {
-        play.hidden = NO;
-        play.alpha = 1;
+        if (list.alpha != 0) list.alpha = 0;
+        list.userInteractionEnabled = NO;
+        list.accessibilityElementsHidden = YES;
+        sg_hiddenList = list;
     }
 
-    // A leftover episode marquee was running through the transport.
-    SGForEachView(player, ^(UIView *view) {
-        NSString *name = NSStringFromClass(view.class);
-        if (![name containsString:@"Marquee"] && ![view isKindOfClass:UILabel.class]) return;
-        NSString *ident = view.accessibilityIdentifier ?: @"";
-        if (isCoverList(view) || [view isDescendantOfView:SGRPlayerCoverList()]) return;
-        if ([ident isEqualToString:@"now-playing-title-label"]
-            || [ident isEqualToString:@"now-playing-subtitle-label"]
-            || [ident containsString:@"now-playing-time"]) return;
-        CGRect frame = [view convertRect:view.bounds toView:player];
-        if (CGRectGetMinY(frame) < CGRectGetMaxY(square) - 8) return;
-        if (CGRectGetMinY(frame) > player.bounds.size.height - 160) return;
-        UIView *title = SGRFindByIdentifier(player, @"now-playing-title-label", &kSliderKey);
-        if (title && (view == title || [view isDescendantOfView:title] || [title isDescendantOfView:view])) return;
-        if (frame.size.width > player.bounds.size.width * 0.45 && frame.size.height < 36) {
-            view.alpha = 0;
-            view.accessibilityElementsHidden = YES;
+    UIWindow *window = player.window;
+    CGRect bounds = stage.bounds;
+    CGFloat top = CGRectGetMinY(bounds);
+    CGFloat height = MIN(bounds.size.height, window.bounds.size.height);
+    CGFloat width = bounds.size.width;
+    CGFloat safeTop = window.safeAreaInsets.top, safeBottom = window.safeAreaInsets.bottom;
+    BOOL compact = height < 740;
+
+    for (UIView *unit in @[info ?: NSNull.null, duration ?: NSNull.null, controls ?: NSNull.null, footer ?: NSNull.null, floating ?: NSNull.null]) {
+        if (![unit isKindOfClass:UIView.class]) continue;
+        unclip(unit, stage);
+        if (unit.alpha < 0.05) unit.alpha = 1;
+    }
+
+    // Footer, just over the home indicator as on the music player.
+    CGFloat footerMiddle = top + height - MAX(safeBottom + 36, 48);
+    if (footer) {
+        CGFloat now = [footer convertPoint:CGPointMake(CGRectGetMidX(footer.bounds), CGRectGetMidY(footer.bounds)) toView:stage].y;
+        moveUnit(footer, now, footerMiddle);
+    }
+
+    // Transport.
+    BOOL volume = SGRPlayerVolumeOn();
+    CGFloat playMiddle = footerMiddle - (volume ? (compact ? 128 : 146) : (compact ? 92 : 104));
+    CGFloat playTop = playMiddle - 32;
+    if (controls) {
+        UIView *play = byIdentifier(controls, @[@"SPTNowPlayingPlayButton", @"SPTNowPlayingPlayButtonV2", @"nowplaying-play-button"]);
+        CGRect row = play ? [play convertRect:play.bounds toView:stage] : contentIn(controls, stage);
+        moveUnit(controls, CGRectGetMidY(row), playMiddle);
+        playTop = playMiddle - MIN(MAX(row.size.height, 44), 72) / 2;
+    }
+
+    // Progress, with its times and chapter name.
+    CGFloat durationBottom = playTop - (compact ? 18 : 26);
+    CGFloat durationTop = durationBottom - 44;
+    if (duration) {
+        CGRect row = contentIn(duration, stage);
+        CGFloat rowHeight = MIN(MAX(row.size.height, 30), 96);
+        moveUnit(duration, CGRectGetMaxY(row), durationBottom);
+        durationTop = durationBottom - rowHeight;
+    }
+
+    // Title and show.
+    CGFloat infoBottom = durationTop - (compact ? 16 : 22);
+    CGFloat infoTop = infoBottom - 50;
+    if (info) {
+        UIView *title = byIdentifier(info, @[@"now-playing-title-label"]);
+        UIView *artist = byIdentifier(info, @[@"now-playing-subtitle-label"]);
+        CGRect row = CGRectNull;
+        if (title) row = [title convertRect:title.bounds toView:stage];
+        if (artist) row = CGRectUnion(row, [artist convertRect:artist.bounds toView:stage]);
+        if (CGRectIsNull(row)) row = contentIn(info, stage);
+        else {
+            CGRect drawn = drawnIn(info, stage);
+            if (!CGRectIsNull(drawn) && drawn.size.height < row.size.height + 50) row = CGRectUnion(row, drawn);
         }
+        moveUnit(info, CGRectGetMaxY(row), infoBottom);
+        infoTop = infoBottom - row.size.height;
+    }
+
+    // Switch to video and the other chips sit over the title.
+    CGFloat above = infoTop;
+    if (floating && floating.bounds.size.height > 1) {
+        CGRect row = drawnIn(floating, stage);
+        if (!CGRectIsNull(row) && row.size.height > 1 && row.size.height < 120) {
+            CGFloat bottom = above - 14;
+            moveUnit(floating, CGRectGetMaxY(row), bottom);
+            above = bottom - row.size.height;
+        }
+    }
+
+    // Anything else Spotify stacks with these rows goes over them too.
+    UIView *stack = info.superview ?: controls.superview;
+    if ([stack isKindOfClass:UIStackView.class]) {
+        for (UIView *sibling in ((UIStackView *)stack).arrangedSubviews) {
+            if (sibling == info || sibling == duration || sibling == controls || sibling == footer || sibling == floating) continue;
+            if (sibling.hidden || sibling.alpha < 0.05 || sibling.bounds.size.height < 1) continue;
+            if ((info && [info isDescendantOfView:sibling]) || (controls && [controls isDescendantOfView:sibling])
+                || (duration && [duration isDescendantOfView:sibling]) || (footer && [footer isDescendantOfView:sibling])
+                || (floating && [floating isDescendantOfView:sibling])) continue;
+            CGRect row = drawnIn(sibling, stage);
+            if (CGRectIsNull(row) || row.size.height > 120) continue;
+            CGFloat bottom = above - 12;
+            moveUnit(sibling, CGRectGetMaxY(row), bottom);
+            above = bottom - row.size.height;
+        }
+    }
+
+    // A switcher Spotify keeps outside those rows.
+    __block UIView *switcher = nil;
+    SGForEachView(player, ^(UIView *candidate) {
+        if (switcher || candidate.bounds.size.height < 8 || candidate.bounds.size.height > 80) return;
+        NSString *ident = candidate.accessibilityIdentifier ?: @"";
+        NSString *name = NSStringFromClass(candidate.class);
+        BOOL chip = [ident isEqualToString:@"nowplaying-audio-video-switch-button"] || [ident isEqualToString:@"nowplaying-npv-musicvideos-switch"]
+            || [name hasSuffix:@"AudioVideoSwitchButton"] || [name hasSuffix:@"MusicPodcastSwitcherElementUI"];
+        if (!chip || !shownIn(candidate, player)) return;
+        for (UIView *walk = candidate; walk && walk != player; walk = walk.superview) {
+            if ([sg_moved containsObject:walk] && walk != candidate) return;
+        }
+        switcher = candidate;
     });
+    if (switcher) {
+        CGRect row = [switcher convertRect:switcher.bounds toView:stage];
+        if ([sg_moved containsObject:switcher] || CGRectGetMaxY(row) > above - 8) {
+            unclip(switcher.superview, stage);
+            CGFloat bottom = above - 14;
+            moveUnit(switcher, CGRectGetMaxY(row), bottom);
+            above = bottom - row.size.height;
+        }
+    }
+
+    CGFloat room = above - (top + MAX(safeTop, 20) + 24) - 18;
+    CGFloat side = MAX(120, MIN(width - 48, room));
+    sg_episodeSquare = CGRectMake(CGRectGetMinX(bounds) + round((width - side) / 2), top + MAX(safeTop, 20) + 24, side, side);
+
+    if (footer && controls && footer.superview) {
+        SGRPlayerPlaceVolume(footer.superview, controls, footer, 28);
+    }
+    if (footer) SGRPlayerPlaceDeviceName(footer);
+
+    sg_laying = NO;
+    SGRPlayerPlaceMoreBesideTitle(player);
+    SGRPlayerPlaceControlReach(player);
+}
+
+// The rows an episode draws outside its own bounds, for the touches that land on them.
+NSArray<UIView *> *SGRPlayerEpisodeRows(void) {
+    NSMutableArray<UIView *> *rows = [NSMutableArray array];
+    UIView *footer = sg_footer;
+    for (UIView *sibling in footer.superview.subviews) {
+        if ([NSStringFromClass(sibling.class) isEqualToString:@"SGRVolumeRow"]) [rows addObject:sibling];
+    }
+    for (UIView *unit in @[footer ?: NSNull.null, sg_controls ?: NSNull.null, sg_duration ?: NSNull.null,
+                           sg_info ?: NSNull.null, sg_floating ?: NSNull.null]) {
+        if ([unit isKindOfClass:UIView.class]) [rows addObject:unit];
+    }
+    for (UIView *unit in sg_moved.allObjects) {
+        if (![rows containsObject:unit]) [rows addObject:unit];
+    }
+    return rows;
 }
 
 CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host) {
     if (!host || !SGRPlayerIsEpisode()) return CGRectNull;
-    if (sg_episodeArt.window) return [host convertRect:sg_episodeArt.bounds fromView:sg_episodeArt];
-    if (!CGRectIsEmpty(sg_episodeSquare) && host.bounds.size.height >= 600) return sg_episodeSquare;
-    UIView *player = playerOf(host) ?: host;
-    return musicSquareIn(player);
+    UIView *stage = sg_stage;
+    if (stage.window && !CGRectIsEmpty(sg_episodeSquare)) return [host convertRect:sg_episodeSquare fromView:stage];
+    CGFloat side = MAX(220, MIN(host.bounds.size.width - 48, host.bounds.size.height * 0.42));
+    return CGRectMake(round((host.bounds.size.width - side) / 2), MAX(host.safeAreaInsets.top + 28, 72), side, side);
 }
 
-%hook _TtC28NowPlaying_ContentLayersImpl31VerticalVideoCellImplementation
-- (void)layoutSubviews {
-    %orig;
-    if (!SGRPlayerIsEpisode()) return;
-    UIView *player = playerOf((UIView *)self);
-    if (player) SGRPlayerLayoutEpisode(player);
-}
-%end
+@interface SGRPlayerEpisodeWatcher : NSObject <SGPlayerStateObserver>
+@end
 
-%hook _TtC22NowPlaying_ElementsKit14VideoElementUI
-- (void)layoutSubviews {
-    %orig;
-    if (!SGRPlayerIsEpisode()) return;
-    UIView *player = playerOf((UIView *)self);
-    if (player) SGRPlayerLayoutEpisode(player);
+@implementation SGRPlayerEpisodeWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!SGRPlayerIsEpisode()) restoreEpisode();
+        else if (sg_player.window) SGRPlayerLayoutEpisode(sg_player);
+    });
 }
-%end
+@end
 
-%hook _TtC28NowPlaying_ContentLayersImpl22LegacyCoverArtCellImpl
-- (void)layoutSubviews {
-    %orig;
-    if (!SGRPlayerIsEpisode()) return;
-    UIView *player = playerOf((UIView *)self);
-    if (player) SGRPlayerLayoutEpisode(player);
-}
-%end
+static SGRPlayerEpisodeWatcher *sg_episodeWatcher;
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    %init;
+    sg_episodeWatcher = [SGRPlayerEpisodeWatcher new];
+    SGAddPlayerStateObserver(sg_episodeWatcher);
 }
