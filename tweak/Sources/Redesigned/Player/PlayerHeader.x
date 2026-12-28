@@ -311,7 +311,8 @@ void SGRPlayerStripTopChrome(UIView *player) {
         NSString *ident = view.accessibilityIdentifier ?: @"";
         if ([ident isEqualToString:@"now-playing-title-label"] || [ident isEqualToString:@"now-playing-subtitle-label"]) return;
         if ([ident isEqualToString:@"Components.UI.ShuffleButton"] || [ident isEqualToString:@"Nowplaying-RepeatButton"]
-            || [ident isEqualToString:@"Components.ConnectButtonOutputSwitcher"] || [ident isEqualToString:@"QueueButtonNowPlaying"]) return;
+            || [ident isEqualToString:@"Components.ConnectButtonOutputSwitcher"] || [ident isEqualToString:@"QueueButtonNowPlaying"]
+            || [ident isEqualToString:@"nowplaying-audio-video-switch-button"] || [ident isEqualToString:@"nowplaying-npv-musicvideos-switch"]) return;
         BOOL inTitle = NO;
         for (UIView *walk = view; walk; walk = walk.superview) {
             if ([walk.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"]) {
@@ -320,6 +321,10 @@ void SGRPlayerStripTopChrome(UIView *player) {
             }
             UIResponder *owner = walk.nextResponder;
             if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"InformationElementsUnit"]) {
+                inTitle = YES;
+                break;
+            }
+            if ([owner isKindOfClass:UIViewController.class] && [NSStringFromClass(owner.class) containsString:@"FloatingElementsUnit"]) {
                 inTitle = YES;
                 break;
             }
@@ -336,6 +341,9 @@ void SGRPlayerStripTopChrome(UIView *player) {
         CGRect frame = [view convertRect:view.bounds toView:player];
         if (CGRectGetMidY(frame) > band || frame.size.height < 2) return;
         BOOL text = [view isKindOfClass:UILabel.class] || [NSStringFromClass(view.class) containsString:@"Marquee"];
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        if ([ident containsString:@"audio-video"] || [ident containsString:@"musicvideos-switch"]
+            || [label containsString:@"switch to video"] || [label containsString:@"switch to audio"]) return;
         BOOL pill = frame.size.height <= 40 && frame.size.width >= 72 && frame.size.width <= player.bounds.size.width - 70
             && fabs(CGRectGetMidX(frame) - CGRectGetMidX(player.bounds)) < 36;
         BOOL ours = [view isKindOfClass:NSClassFromString(@"SGRGlyphButton")];

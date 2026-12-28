@@ -151,7 +151,7 @@ static void raisePlayerChrome(UIView *host) {
 static void restorePlayerChrome(UIView *host) {
     if (!host) return;
     SGRPlayerCoverList().alpha = SGRPlayerIsEpisode() ? 0 : 1;
-    sg_floating.viewIfLoaded.alpha = 1;
+    if (!SGRPlayerIsEpisode() || sg_floating.viewIfLoaded.alpha < 0.05) sg_floating.viewIfLoaded.alpha = 1;
     sg_info.viewIfLoaded.alpha = 1;
     sg_info.viewIfLoaded.hidden = NO;
     UIView *stack = SGRFindByIdentifier(host, @"npv.bottomStackView", &kStackKey);
@@ -931,7 +931,7 @@ static void replace(void) {
     if (!host || sg_moving) return;   // a pass in the middle of the transition would cut it short
     if (!sg_open) {
         placeTitleRow(layoutIn(host));
-        sg_floating.viewIfLoaded.alpha = 1;
+        if (!SGRPlayerIsEpisode() || sg_floating.viewIfLoaded.alpha < 0.05) sg_floating.viewIfLoaded.alpha = 1;
         SGRPlayerCoverList().alpha = SGRPlayerIsEpisode() ? 0 : 1;
         placeLyricsWash(host);
         if (SGRPlayerIsEpisode()) SGRPlayerLayoutEpisode(host);
@@ -1235,6 +1235,12 @@ static void musicTitleRow(UIView *host) {
 - (void)viewDidLayoutSubviews {
     %orig;
     sg_floating = (UIViewController *)self;
+    UIView *host = ((UIViewController *)self).viewIfLoaded;
+    if (SGRPlayerIsEpisode() && host && !SGRPlayerLyricsOpen()) {
+        host.hidden = NO;
+        if (host.alpha < 0.05) host.alpha = 1;
+        host.userInteractionEnabled = YES;
+    }
     replace();
 }
 %end

@@ -67,6 +67,7 @@ CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host);
 UIView *SGRPlayerEpisodeView(UIView *view);
 UIView *SGRPlayerEpisodeStage(UIView *view);
 NSArray<UIView *> *SGRPlayerEpisodeRows(void);
+UIView *SGRPlayerEpisodeVideoHit(UIView *player, CGPoint inPlayer);
 void SGRPlayerPlaceDeviceName(UIView *footer);
 
 #pragma mark - the lyrics in the player (PlayerLyrics.x)

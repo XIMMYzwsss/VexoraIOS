@@ -227,12 +227,14 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
             UIResponder *owner = sibling.nextResponder;
             if (tapToScroll && [owner isKindOfClass:tapToScroll]) {
                 cover(sibling);
+                sibling.userInteractionEnabled = NO;
                 continue;
             }
             CGRect frame = [sibling convertRect:sibling.bounds toView:stage];
             if (frame.size.width < stageWidth * 0.5 || frame.size.height < 1) continue;
             CGFloat edge = list ? branchBottom : playerBottom;
             if (CGRectGetMinY(frame) < edge - 24) continue;
+            if ([name containsString:@"Video"] || [name containsString:@"Switch"]) continue;
             if (list || parent == stage || [name containsString:@"Gradient"] || [name containsString:@"Mask"]
                 || [name containsString:@"Scrim"] || [name containsString:@"Shad"] || [name containsString:@"Overlay"]
                 || (sibling.backgroundColor && CGColorGetAlpha(sibling.backgroundColor.CGColor) > 0.05)) {
@@ -247,7 +249,10 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
         if (![owner isKindOfClass:UIViewController.class]) return;
         UIViewController *scroll = (UIViewController *)owner;
         for (UIViewController *child in scroll.childViewControllers) {
-            if ([child isKindOfClass:tapToScroll]) cover(child.viewIfLoaded);
+            if ([child isKindOfClass:tapToScroll]) {
+                cover(child.viewIfLoaded);
+                child.viewIfLoaded.userInteractionEnabled = NO;
+            }
         }
     }
 }
@@ -311,8 +316,8 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     UIView *list = SGRPlayerCoverList();
     if (list) {
         if (list.alpha != 0) list.alpha = 0;
-        list.userInteractionEnabled = NO;
-        list.accessibilityElementsHidden = YES;
+        list.userInteractionEnabled = YES;
+        list.accessibilityElementsHidden = NO;
         sg_hiddenList = list;
     }
 
@@ -419,6 +424,11 @@ void SGRPlayerLayoutEpisode(UIView *view) {
         switcher = candidate;
     });
     if (switcher) {
+        for (UIView *walk = switcher; walk && walk != player; walk = walk.superview) {
+            walk.hidden = NO;
+            if (walk.alpha < 0.05) walk.alpha = 1;
+            walk.userInteractionEnabled = YES;
+        }
         CGRect row = [switcher convertRect:switcher.bounds toView:stage];
         if ([sg_moved containsObject:switcher] || CGRectGetMaxY(row) > above - 8) {
             unclip(switcher.superview, stage);
@@ -460,6 +470,32 @@ NSArray<UIView *> *SGRPlayerEpisodeRows(void) {
     return rows;
 }
 
+static BOOL videoControl(UIView *view) {
+    NSString *ident = view.accessibilityIdentifier ?: @"";
+    NSString *name = NSStringFromClass(view.class);
+    NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+    return [ident isEqualToString:@"nowplaying-audio-video-switch-button"]
+        || [ident isEqualToString:@"nowplaying-npv-musicvideos-switch"]
+        || [ident containsString:@"audio-video"]
+        || [name hasSuffix:@"AudioVideoSwitchButton"]
+        || [name hasSuffix:@"MusicPodcastSwitcherElementUI"]
+        || [label containsString:@"switch to video"]
+        || [label containsString:@"switch to audio"];
+}
+
+UIView *SGRPlayerEpisodeVideoHit(UIView *player, CGPoint inPlayer) {
+    if (!player) return nil;
+    __block UIView *found = nil;
+    SGForEachView(player, ^(UIView *view) {
+        if (found || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
+        if (!videoControl(view)) return;
+        CGPoint local = [view convertPoint:inPlayer fromView:player];
+        if (![view pointInside:local withEvent:nil]) return;
+        found = [view hitTest:local withEvent:nil] ?: view;
+    });
+    return found;
+}
+
 CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host) {
     if (!host || !SGRPlayerIsEpisode()) return CGRectNull;
     UIView *stage = sg_stage;
@@ -479,7 +515,11 @@ CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host) {
 %hook _TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    if (SGRPlayerIsEpisode()) ((UIViewController *)self).viewIfLoaded.alpha = 0;
+    if (SGRPlayerIsEpisode()) {
+        UIView *host = ((UIViewController *)self).viewIfLoaded;
+        host.alpha = 0;
+        host.userInteractionEnabled = NO;
+    }
 }
 %end
 
