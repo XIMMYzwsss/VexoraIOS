@@ -86,7 +86,7 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
             CGRect frame = [row convertRect:row.bounds toView:host];
             if (CGRectContainsPoint(CGRectInset(frame, -16, -16), inHost)) return YES;
         }
-        return NO;
+        return SGRPlayerEpisodeVideoShowing();
     }
     CGPoint inPlayer = [cover convertPoint:point toView:player];
     __block BOOL overControl = NO;

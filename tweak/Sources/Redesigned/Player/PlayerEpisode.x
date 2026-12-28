@@ -14,7 +14,28 @@ static __weak UIView *sg_info, *sg_duration, *sg_controls, *sg_footer, *sg_float
 static __weak UIView *sg_hiddenList;
 static NSHashTable<UIView *> *sg_moved, *sg_unclipped;
 static BOOL sg_laying;
+static BOOL sg_videoShowing;
 static CGRect sg_episodeSquare;
+
+BOOL SGRPlayerEpisodeVideoShowing(void) {
+    return sg_videoShowing;
+}
+
+static BOOL videoSurfaceIn(UIView *player) {
+    static Class vertical, video;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        vertical = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl31VerticalVideoCellImplementation");
+        video = NSClassFromString(@"_TtC22NowPlaying_ElementsKit14VideoElementUI");
+    });
+    __block BOOL showing = NO;
+    SGForEachView(player, ^(UIView *view) {
+        if (showing || view.hidden || view.alpha < 0.05) return;
+        if (!((vertical && [view isKindOfClass:vertical]) || (video && [view isKindOfClass:video]))) return;
+        if (view.bounds.size.width > 160 && view.bounds.size.height > 120) showing = YES;
+    });
+    return showing;
+}
 
 BOOL SGRPlayerIsEpisode(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
@@ -234,7 +255,8 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
             if (frame.size.width < stageWidth * 0.5 || frame.size.height < 1) continue;
             CGFloat edge = list ? branchBottom : playerBottom;
             if (CGRectGetMinY(frame) < edge - 24) continue;
-            if ([name containsString:@"Video"] || [name containsString:@"Switch"]) continue;
+            if (sg_videoShowing && ([name containsString:@"Video"] || [name containsString:@"Switch"] || holdsField(sibling))) continue;
+            if ([name containsString:@"Switch"]) continue;
             if (list || parent == stage || [name containsString:@"Gradient"] || [name containsString:@"Mask"]
                 || [name containsString:@"Scrim"] || [name containsString:@"Shad"] || [name containsString:@"Overlay"]
                 || (sibling.backgroundColor && CGColorGetAlpha(sibling.backgroundColor.CGColor) > 0.05)) {
@@ -313,12 +335,18 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     findUnits(player);
     UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
 
+    sg_videoShowing = videoSurfaceIn(player);
     UIView *list = SGRPlayerCoverList();
-    if (list) {
+    if (list && !sg_videoShowing) {
         if (list.alpha != 0) list.alpha = 0;
+        list.userInteractionEnabled = NO;
+        list.accessibilityElementsHidden = YES;
+        sg_hiddenList = list;
+    } else if (list && sg_videoShowing) {
+        if (list.alpha < 0.05) list.alpha = 1;
         list.userInteractionEnabled = YES;
         list.accessibilityElementsHidden = NO;
-        sg_hiddenList = list;
+        sg_hiddenList = nil;
     }
 
     UIWindow *window = player.window;

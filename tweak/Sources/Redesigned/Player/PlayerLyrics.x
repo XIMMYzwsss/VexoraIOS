@@ -150,7 +150,7 @@ static void raisePlayerChrome(UIView *host) {
 
 static void restorePlayerChrome(UIView *host) {
     if (!host) return;
-    SGRPlayerCoverList().alpha = SGRPlayerIsEpisode() ? 0 : 1;
+    SGRPlayerCoverList().alpha = (SGRPlayerIsEpisode() && !SGRPlayerEpisodeVideoShowing()) ? 0 : 1;
     if (!SGRPlayerIsEpisode() || sg_floating.viewIfLoaded.alpha < 0.05) sg_floating.viewIfLoaded.alpha = 1;
     sg_info.viewIfLoaded.alpha = 1;
     sg_info.viewIfLoaded.hidden = NO;
@@ -932,7 +932,7 @@ static void replace(void) {
     if (!sg_open) {
         placeTitleRow(layoutIn(host));
         if (!SGRPlayerIsEpisode() || sg_floating.viewIfLoaded.alpha < 0.05) sg_floating.viewIfLoaded.alpha = 1;
-        SGRPlayerCoverList().alpha = SGRPlayerIsEpisode() ? 0 : 1;
+        SGRPlayerCoverList().alpha = (SGRPlayerIsEpisode() && !SGRPlayerEpisodeVideoShowing()) ? 0 : 1;
         placeLyricsWash(host);
         if (SGRPlayerIsEpisode()) SGRPlayerLayoutEpisode(host);
         return;
