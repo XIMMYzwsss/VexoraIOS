@@ -11,6 +11,8 @@ static char kBarKey, kHostKey, kDockKey;
 static __weak UIView *sg_stockBar;
 static CGFloat sg_room, sg_glassHeight;   // see "room for the glass bar"
 static CGRect sg_fullPill;   // the full-width platter, measured before the bar is split around plus
+static CGRect sg_splitBar;   // the shortened bar that leaves the plus circle clear of Your Library
+static BOOL sg_splitOn;
 
 @interface SGRSystemTabBar : UITabBar <UITabBarDelegate, UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *stockBar;
@@ -349,6 +351,21 @@ static void place(UIView *view, CGRect frame) {
     if (!CGPointEqualToPoint(view.center, center)) view.center = center;
 }
 
+static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
+    if (!host || !bar || sg_minimized || bar.sources.count < 2) {
+        sg_splitOn = NO;
+        return;
+    }
+    CGRect pill = dockPill(host, bar);
+    CGFloat full = pill.size.height;
+    CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
+    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
+    sg_splitBar = barFrameForPlatter(host, capsule);
+    sg_splitOn = YES;
+    bar.clipsToBounds = YES;
+    place(bar, sg_splitBar);
+}
+
 static NSArray<SGRDockButton *> *dockButtons(UIView *stockBar) {
     NSArray *buttons = objc_getAssociatedObject(stockBar, &kDockKey);
     if (!buttons) {
@@ -431,7 +448,8 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     buttons[0].userInteractionEnabled = minimized;
     buttons[1].userInteractionEnabled = YES;
     SGRDockNowPlayingCard(minimized, row, host, animated);
-    if (!minimized && bar.sources.count > 1) place(bar, barFrameForPlatter(host, shape0));
+    if (!minimized && bar.sources.count > 1) splitBarAroundPlus(host, bar);
+    else sg_splitOn = NO;
 
     void (^move)(void) = ^{
         for (NSUInteger i = 0; i < 2; i++) {
@@ -489,6 +507,16 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
 #pragma mark - the system bar
 
 @implementation SGRSystemTabBar
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    // UIKit puts the bar back to the host's full width; keep the shortened capsule so plus stays off Your Library.
+    if (sg_splitOn && !sg_minimized && sg_splitBar.size.width > 1
+        && (fabs(self.bounds.size.width - sg_splitBar.size.width) > 0.5
+            || fabs(self.center.x - CGRectGetMidX(sg_splitBar)) > 0.5)) {
+        place(self, sg_splitBar);
+    }
+}
 
 - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
     NSUInteger index = [self.items indexOfObject:item];
@@ -744,11 +772,7 @@ static void syncBar(UIView *stockBar) {
         sg_fullPill = pillIn(host, bar);
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         if (!sg_minimized && sources.count > 1) {
-            CGRect pill = sg_fullPill;
-            CGFloat full = pill.size.height;
-            CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
-            CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
-            place(bar, barFrameForPlatter(host, capsule));
+            splitBarAroundPlus(host, bar);
             NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
             buttons[0].alpha = 0;
             buttons[0].userInteractionEnabled = NO;
@@ -757,7 +781,10 @@ static void syncBar(UIView *stockBar) {
             buttons[1].glyph.alpha = 1;
             [host bringSubviewToFront:buttons[1]];
         }
-        if (sg_minimized) SGRDockNowPlayingCard(YES, row, host, NO);
+        if (sg_minimized) {
+            sg_splitOn = NO;
+            SGRDockNowPlayingCard(YES, row, host, NO);
+        }
     }
     logBarOnce(bar);
     makeRoom(containerOf(stockBar));

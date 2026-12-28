@@ -85,7 +85,7 @@ static UIButton *settingsButtonIn(UIView *header) {
         if (!sg_settingsTap) sg_settingsTap = [SGVexoraHomeSettingsTap new];
         sg_settingsButton = [UIButton buttonWithType:UIButtonTypeSystem];
         UIImage *icon = [UIImage systemImageNamed:@"slider.horizontal.3" withConfiguration:
-                         [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]];
+                         [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightSemibold]];
         [sg_settingsButton setImage:icon forState:UIControlStateNormal];
         sg_settingsButton.tintColor = UIColor.whiteColor;
         sg_settingsButton.backgroundColor = UIColor.clearColor;
@@ -93,7 +93,7 @@ static UIButton *settingsButtonIn(UIView *header) {
         [sg_settingsButton addTarget:sg_settingsTap action:@selector(open:) forControlEvents:UIControlEventPrimaryActionTriggered];
         sg_settingsGlass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
         sg_settingsGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        SGShapeGlass(sg_settingsGlass, 18, YES);
+        SGShapeGlass(sg_settingsGlass, 22, YES);
         [sg_settingsGlass.contentView addSubview:sg_settingsButton];
     }
     if (sg_settingsGlass.superview != header) [header addSubview:sg_settingsGlass];
@@ -269,7 +269,7 @@ static void layoutHeader(UIViewController *page) {
 
     CGFloat leading = face ? SGRSideMargin + MAX(face.bounds.size.width, 32) + SGRGrid : SGRSideMargin;
     UIButton *settings = settingsButtonIn(header);
-    CGFloat settingsSide = 36;
+    CGFloat settingsSide = 44;
     CGFloat settingsX = header.bounds.size.width - SGRSideMargin - settingsSide;
     CGRect settingsFrame = CGRectMake(settingsX, round(CGRectGetMidY(stack.frame) - settingsSide / 2), settingsSide, settingsSide);
     if (!CGRectEqualToRect(sg_settingsGlass.frame, settingsFrame)) sg_settingsGlass.frame = settingsFrame;
