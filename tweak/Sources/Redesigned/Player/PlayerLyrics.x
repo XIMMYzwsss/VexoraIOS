@@ -822,7 +822,7 @@ static void setOpen(BOOL open, BOOL animated) {
         void (^done)(BOOL) = ^(BOOL finished) {
             (void)finished;
             [overlay removeFromSuperview];
-            SGRPlayerCoverList().alpha = 1;
+            SGRPlayerCoverList().alpha = (SGRPlayerIsEpisode() && !SGRPlayerEpisodeVideoShowing()) ? 0 : 1;
             sg_floating.viewIfLoaded.alpha = 1;
             SGRPlayerUpdateMusicShift(host);
             placeTitleRow(layoutIn(host));

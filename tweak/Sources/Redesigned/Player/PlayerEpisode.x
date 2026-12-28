@@ -21,22 +21,6 @@ BOOL SGRPlayerEpisodeVideoShowing(void) {
     return sg_videoShowing;
 }
 
-static BOOL videoSurfaceIn(UIView *player) {
-    static Class vertical, video;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        vertical = NSClassFromString(@"_TtC28NowPlaying_ContentLayersImpl31VerticalVideoCellImplementation");
-        video = NSClassFromString(@"_TtC22NowPlaying_ElementsKit14VideoElementUI");
-    });
-    __block BOOL showing = NO;
-    SGForEachView(player, ^(UIView *view) {
-        if (showing || view.hidden || view.alpha < 0.05) return;
-        if (!((vertical && [view isKindOfClass:vertical]) || (video && [view isKindOfClass:video]))) return;
-        if (view.bounds.size.width > 160 && view.bounds.size.height > 120) showing = YES;
-    });
-    return showing;
-}
-
 BOOL SGRPlayerIsEpisode(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
     return [uri hasPrefix:@"spotify:episode:"] || [uri hasPrefix:@"spotify:show:"];
@@ -95,6 +79,22 @@ static BOOL shownIn(UIView *view, UIView *root) {
         if (walk.hidden || walk.alpha < 0.05) return NO;
     }
     return YES;
+}
+
+static BOOL switchToAudioVisible(UIView *root) {
+    if (!root) return NO;
+    __block BOOL found = NO;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || view.hidden || view.alpha < 0.05) return;
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        if ([label containsString:@"switch to audio"]) found = YES;
+    });
+    return found;
+}
+
+static BOOL episodeVideoShowing(UIView *player, UIView *stage) {
+    if (SGRPlayerSpotifyVideoShowing() || switchToAudioVisible(player) || switchToAudioVisible(stage)) return YES;
+    return NO;
 }
 
 static void findUnits(UIView *player) {
@@ -255,8 +255,12 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
             if (frame.size.width < stageWidth * 0.5 || frame.size.height < 1) continue;
             CGFloat edge = list ? branchBottom : playerBottom;
             if (CGRectGetMinY(frame) < edge - 24) continue;
-            if (sg_videoShowing && ([name containsString:@"Video"] || [name containsString:@"Switch"] || holdsField(sibling))) continue;
             if ([name containsString:@"Switch"]) continue;
+            if (sg_videoShowing) {
+                UIView *covers = SGRPlayerCoverList();
+                if ([name containsString:@"Video"] || holdsField(sibling)) continue;
+                if (covers && (sibling == covers || [sibling isDescendantOfView:covers] || [covers isDescendantOfView:sibling])) continue;
+            }
             if (list || parent == stage || [name containsString:@"Gradient"] || [name containsString:@"Mask"]
                 || [name containsString:@"Scrim"] || [name containsString:@"Shad"] || [name containsString:@"Overlay"]
                 || (sibling.backgroundColor && CGColorGetAlpha(sibling.backgroundColor.CGColor) > 0.05)) {
@@ -335,7 +339,7 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     findUnits(player);
     UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
 
-    sg_videoShowing = videoSurfaceIn(player);
+    sg_videoShowing = episodeVideoShowing(player, stage);
     UIView *list = SGRPlayerCoverList();
     if (list && !sg_videoShowing) {
         if (list.alpha != 0) list.alpha = 0;

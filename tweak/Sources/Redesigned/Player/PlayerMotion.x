@@ -623,6 +623,10 @@ static BOOL videoShowing(void) {
     return sg_videos.allObjects.count > 0;
 }
 
+BOOL SGRPlayerSpotifyVideoShowing(void) {
+    return videoShowing();
+}
+
 // Reduce Motion asks for no looping clip, and Low Power Mode for no video decoding behind the player.
 static BOOL motionAllowed(void) {
     return !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
