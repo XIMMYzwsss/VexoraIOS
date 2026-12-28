@@ -144,18 +144,132 @@ static void moveUnit(UIView *unit, CGFloat from, CGFloat to) {
     [sg_moved addObject:unit];
 }
 
+static NSMapTable<CALayer *, CALayer *> *sg_masks;
+static NSMapTable<UIView *, UIView *> *sg_maskViews;
+static NSMapTable<CALayer *, NSNumber *> *sg_raised;
+static NSMapTable<UIView *, NSNumber *> *sg_covered;
+static NSHashTable<CALayer *> *sg_unmasked;
+
+static void unmask(CALayer *layer) {
+    if (layer.masksToBounds) {
+        layer.masksToBounds = NO;
+        [sg_unmasked addObject:layer];
+    }
+    CALayer *mask = layer.mask;
+    if (mask) {
+        if (![sg_masks objectForKey:layer]) [sg_masks setObject:mask forKey:layer];
+        layer.mask = nil;
+    }
+}
+
 static void unclip(UIView *view, UIView *stage) {
     for (UIView *walk = view; walk && walk != stage; walk = walk.superview) {
-        if (!walk.clipsToBounds) continue;
-        walk.clipsToBounds = NO;
-        [sg_unclipped addObject:walk];
+        if (walk.clipsToBounds) {
+            walk.clipsToBounds = NO;
+            [sg_unclipped addObject:walk];
+        }
+        UIView *maskView = walk.maskView;
+        if (maskView) {
+            if (![sg_maskViews objectForKey:walk]) [sg_maskViews setObject:maskView forKey:walk];
+            walk.maskView = nil;
+        }
+    }
+    for (CALayer *layer = view.layer; layer && layer != stage.layer; layer = layer.superlayer) unmask(layer);
+}
+
+static void cover(UIView *view) {
+    if (!view) return;
+    if (![sg_covered objectForKey:view]) [sg_covered setObject:@(view.alpha) forKey:view];
+    if (view.alpha != 0) view.alpha = 0;
+}
+
+static void raise(UIView *view) {
+    CALayer *layer = view.layer;
+    if (![sg_raised objectForKey:layer]) [sg_raised setObject:@(layer.zPosition) forKey:layer];
+    CGFloat top = layer.zPosition;
+    for (CALayer *sibling in layer.superlayer.sublayers) {
+        if (sibling != layer && sibling.zPosition >= top) top = sibling.zPosition + 1;
+    }
+    if (layer.zPosition != top) layer.zPosition = top;
+}
+
+static BOOL holdsField(UIView *view) {
+    UIView *field = (UIView *)SGRPlayerField();
+    return field && (view == field || [field isDescendantOfView:view]);
+}
+
+// Spotify keeps an episode's player shorter than the screen and draws its scroll cards, a tap-to-scroll
+// strip and a mask over the room under it. The rows moved down into that room have to show through.
+static void uncover(UIView *player, UIView *stage, UIView *rows) {
+    if (!rows) return;
+    unclip(rows, stage);
+    CGFloat playerBottom = CGRectGetMaxY([player convertRect:player.bounds toView:stage]);
+    CGFloat stageWidth = stage.bounds.size.width;
+    static Class tapToScroll;
+    if (!tapToScroll) tapToScroll = NSClassFromString(@"_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController");
+
+    for (UIView *walk = rows; walk && walk != stage; walk = walk.superview) {
+        UIView *parent = walk.superview;
+        if (!parent) break;
+        BOOL list = [parent.accessibilityIdentifier isEqualToString:kScrollList];
+        if (parent != stage || list) raise(walk);
+        if (list) {
+            UIScrollView *scroll = (UIScrollView *)parent;
+            if (@available(iOS 26.0, *)) {
+                if (!scroll.bottomEdgeEffect.hidden) scroll.bottomEdgeEffect.hidden = YES;
+            }
+        }
+        CGFloat branchBottom = CGRectGetMaxY([walk convertRect:walk.bounds toView:stage]);
+        for (UIView *sibling in parent.subviews) {
+            if (sibling == walk || sibling.hidden || holdsField(sibling)) continue;
+            NSString *name = NSStringFromClass(sibling.class);
+            if ([name hasPrefix:@"SGR"]) continue;
+            UIResponder *owner = sibling.nextResponder;
+            if (tapToScroll && [owner isKindOfClass:tapToScroll]) {
+                cover(sibling);
+                continue;
+            }
+            CGRect frame = [sibling convertRect:sibling.bounds toView:stage];
+            if (frame.size.width < stageWidth * 0.5 || frame.size.height < 1) continue;
+            CGFloat edge = list ? branchBottom : playerBottom;
+            if (CGRectGetMinY(frame) < edge - 24) continue;
+            if (list || parent == stage || [name containsString:@"Gradient"] || [name containsString:@"Mask"]
+                || [name containsString:@"Scrim"] || [name containsString:@"Shad"] || [name containsString:@"Overlay"]
+                || (sibling.backgroundColor && CGColorGetAlpha(sibling.backgroundColor.CGColor) > 0.05)) {
+                cover(sibling);
+            }
+        }
+    }
+
+    if (tapToScroll) {
+        UIResponder *owner = player.nextResponder;
+        while (owner && ![NSStringFromClass(owner.class) hasSuffix:@"NPVScrollViewController"]) owner = owner.nextResponder;
+        if (![owner isKindOfClass:UIViewController.class]) return;
+        UIViewController *scroll = (UIViewController *)owner;
+        for (UIViewController *child in scroll.childViewControllers) {
+            if ([child isKindOfClass:tapToScroll]) cover(child.viewIfLoaded);
+        }
     }
 }
 
 static void restoreEpisode(void) {
-    if (!sg_moved && !sg_unclipped && !sg_hiddenList) return;
+    if (!sg_moved && !sg_unclipped && !sg_hiddenList && !sg_covered) return;
     for (UIView *view in sg_moved.allObjects) view.transform = CGAffineTransformIdentity;
     for (UIView *view in sg_unclipped.allObjects) view.clipsToBounds = YES;
+    for (CALayer *layer in sg_unmasked.allObjects) layer.masksToBounds = YES;
+    for (CALayer *layer in sg_masks.keyEnumerator.allObjects) {
+        if (!layer.mask) layer.mask = [sg_masks objectForKey:layer];
+    }
+    for (UIView *view in sg_maskViews.keyEnumerator.allObjects) {
+        if (!view.maskView) view.maskView = [sg_maskViews objectForKey:view];
+    }
+    for (CALayer *layer in sg_raised.keyEnumerator.allObjects) layer.zPosition = [sg_raised objectForKey:layer].doubleValue;
+    for (UIView *view in sg_covered.keyEnumerator.allObjects) view.alpha = [sg_covered objectForKey:view].doubleValue;
+    sg_unmasked = nil;
+    sg_masks = nil;
+    sg_maskViews = nil;
+    sg_raised = nil;
+    sg_covered = nil;
     UIView *list = sg_hiddenList;
     if (list) {
         list.alpha = 1;
@@ -185,6 +299,11 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     sg_stage = stage;
     if (!sg_moved) sg_moved = [NSHashTable weakObjectsHashTable];
     if (!sg_unclipped) sg_unclipped = [NSHashTable weakObjectsHashTable];
+    if (!sg_unmasked) sg_unmasked = [NSHashTable weakObjectsHashTable];
+    if (!sg_masks) sg_masks = [NSMapTable weakToStrongObjectsMapTable];
+    if (!sg_maskViews) sg_maskViews = [NSMapTable weakToStrongObjectsMapTable];
+    if (!sg_raised) sg_raised = [NSMapTable weakToStrongObjectsMapTable];
+    if (!sg_covered) sg_covered = [NSMapTable weakToStrongObjectsMapTable];
 
     findUnits(player);
     UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
@@ -317,6 +436,7 @@ void SGRPlayerLayoutEpisode(UIView *view) {
         SGRPlayerPlaceVolume(footer.superview, controls, footer, 28);
     }
     if (footer) SGRPlayerPlaceDeviceName(footer);
+    uncover(player, stage, footer ?: controls ?: info);
 
     sg_laying = NO;
     SGRPlayerPlaceMoreBesideTitle(player);
@@ -348,6 +468,21 @@ CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host) {
     return CGRectMake(round((host.bounds.size.width - side) / 2), MAX(host.safeAreaInsets.top + 28, 72), side, side);
 }
 
+%hook _TtC21NowPlaying_ScrollImpl23NPVScrollViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    UIView *host = ((UIViewController *)self).viewIfLoaded;
+    if (host && SGRPlayerIsEpisode()) SGRPlayerLayoutEpisode(host);
+}
+%end
+
+%hook _TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    if (SGRPlayerIsEpisode()) ((UIViewController *)self).viewIfLoaded.alpha = 0;
+}
+%end
+
 @interface SGRPlayerEpisodeWatcher : NSObject <SGPlayerStateObserver>
 @end
 
@@ -364,6 +499,7 @@ static SGRPlayerEpisodeWatcher *sg_episodeWatcher;
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    %init;
     sg_episodeWatcher = [SGRPlayerEpisodeWatcher new];
     SGAddPlayerStateObserver(sg_episodeWatcher);
 }
