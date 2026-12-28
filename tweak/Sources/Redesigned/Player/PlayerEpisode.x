@@ -183,7 +183,7 @@ static void cover(UIView *view) {
     if (view.alpha != 0) view.alpha = 0;
 }
 
-static void raise(UIView *view) {
+static void raiseBranch(UIView *view) {
     CALayer *layer = view.layer;
     if (![sg_raised objectForKey:layer]) [sg_raised setObject:@(layer.zPosition) forKey:layer];
     CGFloat top = layer.zPosition;
@@ -212,7 +212,7 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
         UIView *parent = walk.superview;
         if (!parent) break;
         BOOL list = [parent.accessibilityIdentifier isEqualToString:kScrollList];
-        if (parent != stage || list) raise(walk);
+        if (parent != stage || list) raiseBranch(walk);
         if (list) {
             UIScrollView *scroll = (UIScrollView *)parent;
             if (@available(iOS 26.0, *)) {
