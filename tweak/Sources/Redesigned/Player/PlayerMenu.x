@@ -563,22 +563,33 @@ static void rememberFavorite(SGRPlayerMenuSpotifyRow *row) {
     sg_favoriteLiked = favoriteUndoTitle(row.title.lowercaseString ?: @"");
 }
 
+static BOOL setFavorite(BOOL liked);
+
 static BOOL toggleFavorite(void) {
     noteFavoriteTrack();
+    return setFavorite(!sg_favoriteLiked);
+}
+
+static BOOL setFavorite(BOOL liked) {
+    noteFavoriteTrack();
     id model = sg_auxModel;
-    if (sg_favoriteLiked) {
-        if (![model respondsToSelector:@selector(removeFromCollection)]) return NO;
+    if (liked) {
+        if ([model respondsToSelector:@selector(addToCollection)]) {
+            [(id<SGRFavoriteActions>)model addToCollection];
+            sg_favoriteLiked = YES;
+            return YES;
+        }
+        if (!SGSetPlayingTrackLiked(YES)) return NO;
+        sg_favoriteLiked = YES;
+        return YES;
+    }
+    if ([model respondsToSelector:@selector(removeFromCollection)]) {
         [(id<SGRFavoriteActions>)model removeFromCollection];
         sg_favoriteLiked = NO;
         return YES;
     }
-    if ([model respondsToSelector:@selector(addToCollection)]) {
-        [(id<SGRFavoriteActions>)model addToCollection];
-        sg_favoriteLiked = YES;
-        return YES;
-    }
-    if (!SGLikePlayingTrack()) return NO;
-    sg_favoriteLiked = YES;
+    if (!SGSetPlayingTrackLiked(NO)) return NO;
+    sg_favoriteLiked = NO;
     return YES;
 }
 
@@ -662,6 +673,16 @@ static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NS
         NSString *glyph = appleMenuSymbol(rank);
         if (rank == 1 && (sg_favoriteLiked || favoriteUndoTitle(row.title.lowercaseString ?: @""))) glyph = @"star.fill";
         item.image = symbol(glyph) ?: row.image;
+        if (rank == 1) {
+            __weak SGRPlayerMenuTakeover *weak = t;
+            item.action = ^{
+                SGRPlayerMenuTakeover *strong = weak;
+                if (!strong) return;
+                toggleFavorite();
+                NSArray *fresh = strong.rowsByIdentifier.allValues ?: @[];
+                [strong.card showSections:sectionsFor(strong, fresh)];
+            };
+        }
         [(rank < 3 ? tiles : main) addObject:@[@(rank), item]];
     }
     // Spotify can drop the like row once the song is in Liked Songs. The tile stays, as Remove.
@@ -672,7 +693,8 @@ static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NS
             SGRPlayerMenuTakeover *strong = weak;
             if (!strong) return;
             SGRPlayerMenuSpotifyRow *row = sg_favoriteIdentifier ? strong.rowsByIdentifier[sg_favoriteIdentifier] : nil;
-            if (!toggleFavorite() && row) fire(strong, row);
+            (void)row;
+            toggleFavorite();
             NSArray *fresh = strong.rowsByIdentifier.allValues ?: @[];
             [strong.card showSections:sectionsFor(strong, fresh)];
         }];

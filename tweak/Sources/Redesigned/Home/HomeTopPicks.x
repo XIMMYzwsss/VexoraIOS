@@ -200,12 +200,20 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewLayoutAttributes *result = %orig;
+    if (SGRHomeSectionCollapsed((UIView *)self)) {
+        result.size = CGSizeMake(result.size.width, 0);
+        return result;
+    }
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     UIView *content = ((UICollectionViewCell *)self).contentView.subviews.firstObject;
     // Home's sections only, as HomeSections.x tells them: a shelf on another page is not Home's top.
     if (![NSStringFromClass(object_getClass(content)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return result;
     UIView *root = content.subviews.firstObject;
+    if (SGRHomeArtistShelf(root)) {
+        result.size = CGSizeMake(result.size.width, 0);
+        return result;
+    }
     UICollectionView *pageList = nil;
     for (UIView *v = ((UIView *)self).superview; v; v = v.superview) {
         if ([v isKindOfClass:UICollectionView.class]) { pageList = (UICollectionView *)v; break; }

@@ -12,6 +12,7 @@ NSString *SGURIString(id uri) {
 static NSHashTable<id<SGPlayerStateObserver>> *sg_stateObservers;
 static SPTPlayerState *sg_playerState;
 static NSString *sg_stateKey;
+static __weak id sg_player;
 // Set once the now playing platform has reported; the mod's own observer on the player stands down.
 static BOOL sg_platformReported = NO;
 
@@ -23,6 +24,13 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
 
 SPTPlayerState *SGPlayerState(void) {
     return sg_playerState;
+}
+
+BOOL SGPlayerPause(void) {
+    id player = sg_player;
+    if (![player respondsToSelector:@selector(pause:)]) return NO;
+    [player pause:nil];
+    return YES;
 }
 
 BOOL SGPlayerIsPlaying(void) {
@@ -81,6 +89,7 @@ static SGPlayerObserver *sg_ownObserver;
 %hook _TtC23NowPlaying_PlatformImpl28StatefulPlayerImplementation
 - (void)player:(id)player stateDidChange:(id)state {
     %orig;
+    if (player) sg_player = player;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         SGLog(@"player state: from %@, a %@, on the main thread %d", [player class], [state class], NSThread.isMainThread);
@@ -93,6 +102,7 @@ static SGPlayerObserver *sg_ownObserver;
 - (void)addPlayerObserver:(id)observer {
     %orig;
     id player = self;
+    sg_player = player;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         dispatch_async(dispatch_get_main_queue(), ^{

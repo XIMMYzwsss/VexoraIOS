@@ -125,7 +125,7 @@ static SGRHomeKind kindOf(UIView *content, NSString **rootName) {
         UICollectionViewCell *prev = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:path.item - 1 inSection:path.section]];
         if (prev && playlistSection(prev.contentView)) return SGRHomeKindDrop;
     }
-    if (shelf && [root isKindOfClass:shelf]) return SGRHomeKindKeep;
+    if (shelf && [root isKindOfClass:shelf]) return SGRHomeArtistShelf(root) ? SGRHomeKindDrop : SGRHomeKindKeep;
     if ([root isKindOfClass:UICollectionView.class]) return gridKind((UICollectionView *)root);
     if ([root isKindOfClass:UIStackView.class]) return stackKind((UIStackView *)root);
     return SGRHomeKindDrop;
@@ -188,6 +188,10 @@ static void expand(UICollectionViewCell *cell) {
     %orig;
     NSNumber *natural = objc_getAssociatedObject(self, &kCollapsedKey);
     if (natural) collapse((UICollectionViewCell *)self, natural.doubleValue);
+    else if (isSection(((UICollectionViewCell *)self).contentView)) {
+        UIView *root = ((UICollectionViewCell *)self).contentView.subviews.firstObject.subviews.firstObject;
+        if (SGRHomeArtistShelf(root)) collapse((UICollectionViewCell *)self, MAX(1, ((UICollectionViewCell *)self).bounds.size.height));
+    }
 }
 
 - (void)prepareForReuse {
@@ -198,6 +202,20 @@ static void expand(UICollectionViewCell *cell) {
 
 BOOL SGRHomeSectionCollapsed(UIView *cell) {
     return objc_getAssociatedObject(cell, &kCollapsedKey) != nil;
+}
+
+BOOL SGRHomeArtistShelf(UIView *shelf) {
+    if (![shelf isKindOfClass:UICollectionView.class]) return NO;
+    __block BOOL artist = NO;
+    for (UIView *cell in ((UICollectionView *)shelf).visibleCells) {
+        SGForEachView(cell, ^(UIView *view) {
+            if (artist || ![view isKindOfClass:UILabel.class]) return;
+            NSString *text = ((UILabel *)view).text.lowercaseString;
+            if ([text isEqualToString:@"artist"] || [text hasPrefix:@"artist "]) artist = YES;
+        });
+        if (artist) return YES;
+    }
+    return NO;
 }
 
 %ctor {

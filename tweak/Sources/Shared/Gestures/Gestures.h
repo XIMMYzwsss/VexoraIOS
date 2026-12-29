@@ -18,6 +18,8 @@ typedef NS_ENUM(NSInteger, SGGestureAction) {
 };
 
 void SGPerformGestureAction(SGGestureAction action);
+// Pauses through the now playing controller, which is up once the player has been built.
+void SGPausePlayback(void);
 
 NSArray<NSString *> *SGGestureActionNames(void);
 NSArray<NSString *> *SGGestureSplitNames(void);

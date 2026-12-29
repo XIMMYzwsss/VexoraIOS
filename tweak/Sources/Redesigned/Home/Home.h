@@ -19,6 +19,8 @@
 
 // Whether HomeSections.x has collapsed the section in this cell.
 BOOL SGRHomeSectionCollapsed(UIView *cell);
+// A Home shelf whose cards are artists, the circles over "Artist" and a name.
+BOOL SGRHomeArtistShelf(UIView *shelf);
 
 // Styles a shortcut tile (id=Shortcut.Card.Home) and keeps its picture in step with its cover (HomeTiles.m).
 void SGRHomeStyleTile(UIView *tile);

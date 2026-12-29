@@ -34,6 +34,7 @@
 
 @protocol SGCollectionPlatform <NSObject>
 - (void)addURL:(NSURL *)url showUIConfirmation:(BOOL)show completion:(id)completion;
+- (void)removeURL:(NSURL *)url showUIConfirmation:(BOOL)show completion:(id)completion;
 @end
 
 // Tink, the passcode key's, should the cue's player not load.
@@ -179,6 +180,10 @@ void SGSetHeadGestureAction(SGHeadGesture gesture, SGHeadAction action) {
 }
 
 BOOL SGLikePlayingTrack(void) {
+    return SGSetPlayingTrackLiked(YES);
+}
+
+BOOL SGSetPlayingTrackLiked(BOOL liked) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
     id platform = sg_platform;
     // Only a track: an episode is saved another way, and an ad is nothing to save.
@@ -186,12 +191,23 @@ BOOL SGLikePlayingTrack(void) {
         SGLog(@"head gestures: no like for %@, platform %@", uri, platform);
         return NO;
     }
-    BOOL inFront = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    // A block that reads no arguments: whatever the completion is called with, it is safe to ignore.
-    [(id<SGCollectionPlatform>)platform addURL:[NSURL URLWithString:uri] showUIConfirmation:inFront completion:^{
-        SGLog(@"head gestures: liked %@", uri);
-    }];
-    return YES;
+    NSURL *url = [NSURL URLWithString:uri];
+    // No confirmation sheet: liking from the player menu should just land in Liked Songs.
+    if (liked) {
+        if (![platform respondsToSelector:@selector(addURL:showUIConfirmation:completion:)]) return NO;
+        [(id<SGCollectionPlatform>)platform addURL:url showUIConfirmation:NO completion:^{
+            SGLog(@"head gestures: liked %@", uri);
+        }];
+        return YES;
+    }
+    if ([platform respondsToSelector:@selector(removeURL:showUIConfirmation:completion:)]) {
+        [(id<SGCollectionPlatform>)platform removeURL:url showUIConfirmation:NO completion:^{
+            SGLog(@"head gestures: unliked %@", uri);
+        }];
+        return YES;
+    }
+    SGLog(@"head gestures: no unlike for %@", uri);
+    return NO;
 }
 
 // Whether it was sent: the player answers later, if at all.

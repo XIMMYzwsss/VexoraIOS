@@ -15,3 +15,5 @@ SPTPlayerState *SGPlayerState(void);
 // Whether music is actually going, including Connect on another device. This phone can sit on isPaused
 // while the other device plays; the system now-playing rate is what tells then.
 BOOL SGPlayerIsPlaying(void);
+// Pauses the player that last reported its state. NO when that player has not been seen yet.
+BOOL SGPlayerPause(void);

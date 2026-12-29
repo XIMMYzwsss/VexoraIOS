@@ -38,6 +38,11 @@ static void like(void) {
     [model addToCollection];
 }
 
+void SGPausePlayback(void) {
+    SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
+    if ([player respondsToSelector:@selector(setPaused:)]) [player setPaused:YES];
+}
+
 void SGPerformGestureAction(SGGestureAction action) {
     SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
     if (!player) return;
