@@ -273,7 +273,7 @@ static void forwardTap(UIView *item) {
 
 #pragma mark - the two round buttons
 
-static const CGFloat kDockSize = 48, kDockGap = 8, kSideInset = 10;
+static const CGFloat kDockSize = 48, kDockGap = 8;
 
 @interface SGRDockButton : UIVisualEffectView
 @property (nonatomic, weak) UIView *source;
@@ -370,11 +370,8 @@ static CGRect fullPill(UIView *host, UITabBar *bar) {
 static void splitShapes(UIView *host, UITabBar *bar, CGRect *capsuleOut, CGRect *plusOut) {
     CGRect pill = fullPill(host, bar);
     CGFloat side = pill.size.height;
-    // Keep a little room at each side, and leave the plus circle its own place on the right.
-    CGFloat left = kSideInset;
-    CGFloat plusX = host.bounds.size.width - kSideInset - side;
-    CGRect plus = CGRectMake(plusX, CGRectGetMinY(pill), side, side);
-    CGRect capsule = CGRectMake(left, CGRectGetMinY(pill), MAX(side, plusX - kDockGap - left), side);
+    CGRect plus = CGRectMake(CGRectGetMaxX(pill) - side, CGRectGetMinY(pill), side, side);
+    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(plus) - kDockGap - CGRectGetMinX(pill), side);
     if (capsuleOut) *capsuleOut = capsule;
     if (plusOut) *plusOut = plus;
 }
@@ -427,32 +424,9 @@ static void alignPlus(UIView *host, UITabBar *bar, CGRect *capsule, CGRect *plus
         platter = CGRectMake(CGRectGetMinX(frame) + 21, CGRectGetMaxY(frame) - bottom - side, MAX(0, frame.size.width - 42), side);
     }
     CGFloat side = platter.size.height;
-    CGFloat x = host.bounds.size.width - kSideInset - side;
+    CGFloat x = MIN(CGRectGetMaxX(platter) + kDockGap, host.bounds.size.width - side - 8);
     *capsule = platter;
     *plus = CGRectMake(x, CGRectGetMinY(platter), side, side);
-}
-
-// UIKit insets the drawn capsule from the bar, and that inset is not the full-width one once the bar
-// is shortened. Slide and stretch the bar until the capsule's left edge matches the plus circle's
-// right inset. Called only after a layout pass, never from the bar's own layout.
-static void fitSplitBar(UIView *host, SGRSystemTabBar *bar) {
-    if (!host.window || !bar || !sg_splitOn || sg_minimized) return;
-    for (NSUInteger pass = 0; pass < 2; pass++) {
-        CGRect platter = drawnPlatter(host, bar);
-        if (CGRectIsNull(platter) || platter.size.height < 40) return;
-        CGFloat side = platter.size.height;
-        CGFloat wantRight = host.bounds.size.width - kSideInset - side - kDockGap;
-        CGFloat shift = kSideInset - CGRectGetMinX(platter);
-        CGFloat grow = wantRight - CGRectGetMaxX(platter);
-        if (fabs(shift) < 0.5 && fabs(grow) < 0.5) return;
-        CGRect frame = [bar convertRect:bar.bounds toView:host];
-        frame.origin.x += shift;
-        frame.size.width = MAX(side + 40, frame.size.width + grow);
-        if (frame.size.width > host.bounds.size.width + 80) return;
-        place(bar, frame);
-        sg_splitBar = frame;
-        [bar layoutIfNeeded];
-    }
 }
 
 static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
@@ -503,10 +477,8 @@ static CGRect layoutDock(UIView *stockBar, UIView *host, UITabBar *bar, CGRect c
         pill.size.height = fullRight.size.height;
     }
     CGFloat middle = CGRectGetMidY(pill);
-    CGRect left = CGRectMake(sg_minimized ? kSideInset : CGRectGetMinX(pill), middle - kDockSize / 2, kDockSize, kDockSize);
-    CGRect right = sg_minimized
-        ? CGRectMake(host.bounds.size.width - kSideInset - kDockSize, middle - kDockSize / 2, kDockSize, kDockSize)
-        : CGRectOffset(left, CGRectGetMaxX(pill) - CGRectGetMinX(pill) - kDockSize, 0);
+    CGRect left = CGRectMake(CGRectGetMinX(pill), middle - kDockSize / 2, kDockSize, kDockSize);
+    CGRect right = CGRectOffset(left, CGRectGetMaxX(pill) - CGRectGetMinX(pill) - kDockSize, 0);
     if (circles) { circles[0] = left; circles[1] = right; }
     if (shapes) { shapes[0] = capsule; shapes[1] = fullRight; }
     UIColor *accent = SGRAccent();
@@ -549,7 +521,6 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     if (!minimized && bar.sources.count > 1) {
         splitBarAroundPlus(host, bar);
         [bar layoutIfNeeded];
-        fitSplitBar(host, bar);
     }
     CGRect circles[2], shapes[2];
     CGRect row = layoutDock(stockBar, host, bar, circles, shapes);
@@ -561,11 +532,8 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     buttons[0].userInteractionEnabled = minimized;
     buttons[1].userInteractionEnabled = YES;
     SGRDockNowPlayingCard(minimized, row, host, animated);
-    if (!minimized && bar.sources.count > 1) {
-        splitBarAroundPlus(host, bar);
-        [bar layoutIfNeeded];
-        fitSplitBar(host, bar);
-    } else sg_splitOn = NO;
+    if (!minimized && bar.sources.count > 1) splitBarAroundPlus(host, bar);
+    else sg_splitOn = NO;
 
     void (^move)(void) = ^{
         for (NSUInteger i = 0; i < 2; i++) {
@@ -897,7 +865,6 @@ static void syncBar(UIView *stockBar) {
         if (!sg_minimized && sources.count > 1) {
             splitBarAroundPlus(host, bar);
             [bar layoutIfNeeded];
-            fitSplitBar(host, bar);
         }
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         if (!sg_minimized && sources.count > 1) {
