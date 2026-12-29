@@ -74,6 +74,28 @@ UIView *SGRPlayerEpisodeStage(UIView *view) {
     return player ? stageOf(player) : nil;
 }
 
+// Spotify keeps an episode's now playing view about 600pt tall on a full screen. Stretch that
+// surface, and any short holder under the full stage, so the rows and taps have the whole player.
+void SGRPlayerExpandEpisodeSurface(UIView *view) {
+    if (!view.window || !SGRPlayerIsEpisode() || SGRPlayerIsTransitioning()) return;
+    UIWindow *window = view.window;
+    UIView *player = nowPlayingViewOf(view) ?: view;
+    CGFloat full = window.bounds.size.height;
+    for (UIView *walk = player; walk && walk != window; walk = walk.superview) {
+        CGFloat height = walk.bounds.size.height;
+        if (height >= full - 2) break;
+        if (height < 300) continue;
+        CGRect frame = walk.frame;
+        CGRect inWindow = walk.superview ? [walk.superview convertRect:frame toView:window] : frame;
+        CGFloat want = full - inWindow.origin.y;
+        if (want > frame.size.height + 1) {
+            frame.size.height = want;
+            walk.frame = frame;
+        }
+        if (walk.clipsToBounds) walk.clipsToBounds = NO;
+    }
+}
+
 static BOOL shownIn(UIView *view, UIView *root) {
     for (UIView *walk = view; walk && walk != root; walk = walk.superview) {
         if (walk.hidden || walk.alpha < 0.05) return NO;
@@ -321,10 +343,16 @@ void SGRPlayerLayoutEpisode(UIView *view) {
         return;
     }
     if (sg_laying || !view.window || SGRPlayerIsTransitioning() || SGRPlayerLyricsOpen()) return;
+    SGRPlayerExpandEpisodeSurface(view);
     UIView *player = nowPlayingViewOf(view);
     if (!player || player.bounds.size.height < 300) return;
     UIView *stage = stageOf(player);
     if (!stage) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        SGLog(@"redesign player: episode surface %.0fx%.0f, stage %.0fx%.0f", player.bounds.size.width, player.bounds.size.height,
+              stage.bounds.size.width, stage.bounds.size.height);
+    });
     sg_laying = YES;
     sg_player = player;
     sg_stage = stage;

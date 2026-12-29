@@ -303,14 +303,25 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point) {
     return MIN(1, MAX(0, (point.x - start) / (end - start)));
 }
 
+static CGFloat shareOnBar(UIView *bar, CGPoint point) {
+    if ([bar isKindOfClass:UISlider.class]) return SGRSeekShareAt((UISlider *)bar, point);
+    CGFloat width = bar.bounds.size.width;
+    if (width < 1) return NAN;
+    return MIN(1, MAX(0, point.x / width));
+}
+
 // Whether a tap at `point` in the duration unit's view seeks.
-BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
-    if (!slider.window || !slider.enabled || ![slider isDescendantOfView:unit] || !CGRectContainsPoint(unit.bounds, point)) return NO;
+BOOL SGRSeekTapLands(UIView *unit, UIView *slider, CGPoint point) {
+    if (!slider.window || ![slider isDescendantOfView:unit] || !CGRectContainsPoint(unit.bounds, point)) return NO;
+    if ([slider isKindOfClass:UIControl.class] && !((UIControl *)slider).enabled) return NO;
     CGRect bar = [unit convertRect:slider.bounds fromView:slider];
     if (point.x < CGRectGetMinX(bar) - kSeekReach || point.x > CGRectGetMaxX(bar) + kSeekReach) return NO;
-    CGRect bounds = slider.bounds;
-    CGRect thumb = [slider thumbRectForBounds:bounds trackRect:[slider trackRectForBounds:bounds] value:slider.value];
-    if (CGRectContainsPoint(CGRectInset([unit convertRect:thumb fromView:slider], -kThumbSlop, -kThumbSlop), point)) return NO;
+    if ([slider isKindOfClass:UISlider.class]) {
+        UISlider *control = (UISlider *)slider;
+        CGRect bounds = control.bounds;
+        CGRect thumb = [control thumbRectForBounds:bounds trackRect:[control trackRectForBounds:bounds] value:control.value];
+        if (CGRectContainsPoint(CGRectInset([unit convertRect:thumb fromView:control], -kThumbSlop, -kThumbSlop), point)) return NO;
+    }
     for (UIView *time in @[SGRFindByIdentifier(unit, @"now-playing-time-take-label", &kTakeTimeKey) ?: NSNull.null,
                            SGRFindByIdentifier(unit, @"now-playing-time-remaning-label", &kRemainingTimeKey) ?: NSNull.null]) {
         if ([time isKindOfClass:UIView.class] && !time.hidden && CGRectContainsPoint([unit convertRect:time.bounds fromView:time], point)) return NO;
@@ -366,7 +377,7 @@ static void seekTo(UISlider *slider, CGFloat share) {
 // A recognizer of its own rather than a tap: UIKit lets a slider keep a single tap from a tap recognizer
 // over it, and the band reaches past the slider.
 @interface SGRSeekTap : UIGestureRecognizer
-@property (nonatomic, weak) UISlider *slider;
+@property (nonatomic, weak) UIView *slider;
 @end
 
 @implementation SGRSeekTap {
@@ -401,8 +412,18 @@ static void seekTo(UISlider *slider, CGFloat share) {
 }
 
 - (void)sgr_seek {
-    UISlider *slider = self.slider;
-    if (slider) seekTo(slider, SGRSeekShareAt(slider, [self.view convertPoint:_start toView:slider]));
+    UIView *slider = self.slider;
+    if (!slider) return;
+    CGPoint point = [self.view convertPoint:_start toView:slider];
+    if ([slider isKindOfClass:UISlider.class]) {
+        seekTo((UISlider *)slider, shareOnBar(slider, point));
+        return;
+    }
+    SPTPlayerState *state = SGPlayerState();
+    CGFloat share = shareOnBar(slider, point);
+    if (!state || state.duration <= 0 || isnan(share)) return;
+    SGPlayFeedback(SGFeedbackSkip);
+    SGKaraokeSeek((NSInteger)(share * state.duration * 1000));
 }
 @end
 
@@ -430,9 +451,26 @@ static void styleProgress(UISlider *slider) {
     [slider setThumbImage:thumb forState:UIControlStateHighlighted];
 }
 
+static UIView *progressControl(UIView *host) {
+    UIView *slider = SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
+    if (slider) return slider;
+    __block UIView *found = nil;
+    SGForEachView(host, ^(UIView *view) {
+        if (found || view.bounds.size.width < 80 || view.bounds.size.height < 4) return;
+        NSString *name = NSStringFromClass(view.class);
+        NSString *ident = view.accessibilityIdentifier.lowercaseString ?: @"";
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        BOOL sliderLike = [view isKindOfClass:UISlider.class] || [name containsString:@"Slider"] || [name containsString:@"ProgressBar"]
+            || [name containsString:@"Scrubber"] || [ident containsString:@"slider"] || [ident containsString:@"progress"]
+            || [label containsString:@"playback position"] || [label containsString:@"progress"];
+        if (sliderLike) found = view;
+    });
+    return found;
+}
+
 static void watchSlider(UIView *host) {
-    UISlider *slider = (UISlider *)SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
-    if (![slider isKindOfClass:UISlider.class]) return;
+    UIView *slider = progressControl(host);
+    if (!slider) return;
     SGRSeekTap *tap = objc_getAssociatedObject(host, &kSeekTapKey);
     if (!tap) {
         tap = [[SGRSeekTap alloc] initWithTarget:nil action:nil];
@@ -456,8 +494,8 @@ static void watchSlider(UIView *host) {
     UIView *host = ((UIViewController *)self).viewIfLoaded;
     if (!host) return;
     watchSlider(host);
-    UISlider *progress = (UISlider *)SGRFindByIdentifier(host, @"SPTNowPlayingSliderV2", &kSliderKey);
-    styleProgress(progress);
+    UIView *progress = progressControl(host);
+    if ([progress isKindOfClass:UISlider.class]) styleProgress((UISlider *)progress);
     UIView *player = host;
     while (player.superview && player.bounds.size.height < 600) player = player.superview;
     if (player.bounds.size.height >= 600 || SGRPlayerIsEpisode()) SGRPlayerPlaceStack(player);

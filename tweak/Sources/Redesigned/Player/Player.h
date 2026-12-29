@@ -62,6 +62,7 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 CGFloat SGRPlayerCoverScale(void);
 // Podcasts and audiobooks use a different now-playing surface; the music layout stays as it is.
 BOOL SGRPlayerIsEpisode(void);
+void SGRPlayerExpandEpisodeSurface(UIView *view);
 void SGRPlayerLayoutEpisode(UIView *player);
 CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host);
 UIView *SGRPlayerEpisodeView(UIView *view);

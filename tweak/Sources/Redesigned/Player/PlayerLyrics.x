@@ -970,6 +970,7 @@ static void replace(void) {
     UIView *host = ((UIViewController *)self).viewIfLoaded;
     if (!host || host.bounds.size.height < kLivingHeight) return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (SGRPlayerIsEpisode()) SGRPlayerExpandEpisodeSurface(host);
     sg_player = (UIViewController *)self;
     SGHideLiquidGlassIn(host);
     SGRPlayerStripTopChrome(host);
