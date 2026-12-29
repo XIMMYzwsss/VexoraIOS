@@ -432,6 +432,29 @@ static void alignPlus(UIView *host, UITabBar *bar, CGRect *capsule, CGRect *plus
     *plus = CGRectMake(x, CGRectGetMinY(platter), side, side);
 }
 
+// UIKit insets the drawn capsule from the bar, and that inset is not the full-width one once the bar
+// is shortened. Slide and stretch the bar until the capsule's left edge matches the plus circle's
+// right inset. Called only after a layout pass, never from the bar's own layout.
+static void fitSplitBar(UIView *host, SGRSystemTabBar *bar) {
+    if (!host.window || !bar || !sg_splitOn || sg_minimized) return;
+    for (NSUInteger pass = 0; pass < 2; pass++) {
+        CGRect platter = drawnPlatter(host, bar);
+        if (CGRectIsNull(platter) || platter.size.height < 40) return;
+        CGFloat side = platter.size.height;
+        CGFloat wantRight = host.bounds.size.width - kSideInset - side - kDockGap;
+        CGFloat shift = kSideInset - CGRectGetMinX(platter);
+        CGFloat grow = wantRight - CGRectGetMaxX(platter);
+        if (fabs(shift) < 0.5 && fabs(grow) < 0.5) return;
+        CGRect frame = [bar convertRect:bar.bounds toView:host];
+        frame.origin.x += shift;
+        frame.size.width = MAX(side + 40, frame.size.width + grow);
+        if (frame.size.width > host.bounds.size.width + 80) return;
+        place(bar, frame);
+        sg_splitBar = frame;
+        [bar layoutIfNeeded];
+    }
+}
+
 static void splitBarAroundPlus(UIView *host, SGRSystemTabBar *bar) {
     if (!host || !bar || sg_minimized || bar.sources.count < 2) {
         sg_splitOn = NO;
@@ -526,6 +549,7 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     if (!minimized && bar.sources.count > 1) {
         splitBarAroundPlus(host, bar);
         [bar layoutIfNeeded];
+        fitSplitBar(host, bar);
     }
     CGRect circles[2], shapes[2];
     CGRect row = layoutDock(stockBar, host, bar, circles, shapes);
@@ -537,8 +561,11 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     buttons[0].userInteractionEnabled = minimized;
     buttons[1].userInteractionEnabled = YES;
     SGRDockNowPlayingCard(minimized, row, host, animated);
-    if (!minimized && bar.sources.count > 1) splitBarAroundPlus(host, bar);
-    else sg_splitOn = NO;
+    if (!minimized && bar.sources.count > 1) {
+        splitBarAroundPlus(host, bar);
+        [bar layoutIfNeeded];
+        fitSplitBar(host, bar);
+    } else sg_splitOn = NO;
 
     void (^move)(void) = ^{
         for (NSUInteger i = 0; i < 2; i++) {
@@ -870,6 +897,7 @@ static void syncBar(UIView *stockBar) {
         if (!sg_minimized && sources.count > 1) {
             splitBarAroundPlus(host, bar);
             [bar layoutIfNeeded];
+            fitSplitBar(host, bar);
         }
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         if (!sg_minimized && sources.count > 1) {
