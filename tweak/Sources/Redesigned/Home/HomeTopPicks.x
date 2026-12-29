@@ -9,6 +9,7 @@
 //
 // The shelf drawn large is the one nearest the top of the page: the lowest index any shelf has been measured at.
 // Cells are reused across shelves, so each measuring sets or clears the mark on the layout it holds.
+#import <math.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -26,6 +27,7 @@ static NSInteger sg_topIndex = NSIntegerMax;
 // Where the shortcuts and the top shelf are in the page, to put the shelf first.
 static NSIndexPath *sg_shortcutsPath, *sg_topPath;
 static NSIndexPath *sg_headingPath;
+static NSDictionary<NSIndexPath *, NSValue *> *sg_closedFrames;
 static __weak UICollectionViewLayout *sg_pageLayout;
 static _Thread_local BOOL sg_reordering;
 static void stripBase(UIView *cell, NSUInteger depth);
@@ -155,37 +157,106 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
     return frames;
 }
 
-%hook UICollectionViewCompositionalLayout
-- (NSArray<UICollectionViewLayoutAttributes *> *)layoutAttributesForElementsInRect:(CGRect)rect {
-    if (sg_reordering || sg_pageLayout != (UICollectionViewLayout *)self) return %orig;
-    // Asked for the whole of the swapped range, so a block that moves into the rect is found.
-    NSDictionary *frames = swappedFrames((UICollectionViewLayout *)self);
-    if (!frames) return %orig;
-    sg_reordering = YES;
-    NSArray *all = %orig(CGRectInfinite);
-    sg_reordering = NO;
+// A dropped Home section can keep the height it was first measured at. Close that space and lift
+// everything under it, including after the top shelf and the shortcuts have traded places.
+static NSDictionary<NSIndexPath *, NSValue *> *closedFrames(UICollectionViewLayout *layout, NSArray<UICollectionViewLayoutAttributes *> *items) {
+    UICollectionView *list = layout.collectionView;
+    if (!list) return nil;
+    NSMutableArray<UICollectionViewLayoutAttributes *> *cells = [NSMutableArray array];
+    BOOL dropped = NO;
+    for (UICollectionViewLayoutAttributes *item in items) {
+        if (item.representedElementCategory != UICollectionElementCategoryCell) continue;
+        [cells addObject:item];
+        if (SGRHomeIndexDropped(list, item.indexPath)) dropped = YES;
+    }
+    if (!dropped || cells.count < 2) return nil;
+    [cells sortUsingComparator:^NSComparisonResult(UICollectionViewLayoutAttributes *a, UICollectionViewLayoutAttributes *b) {
+        CGFloat dy = CGRectGetMinY(a.frame) - CGRectGetMinY(b.frame);
+        if (fabs(dy) > 0.5) return dy < 0 ? NSOrderedAscending : NSOrderedDescending;
+        return [a.indexPath compare:b.indexPath];
+    }];
+    NSMutableDictionary *frames = [NSMutableDictionary dictionary];
+    CGFloat cursor = CGRectGetMinY(cells.firstObject.frame);
+    CGFloat prevBottom = cursor;
+    BOOL started = NO;
+    for (UICollectionViewLayoutAttributes *cell in cells) {
+        CGRect frame = cell.frame;
+        CGFloat gap = started ? MAX(0, CGRectGetMinY(cell.frame) - prevBottom) : 0;
+        prevBottom = CGRectGetMaxY(cell.frame);
+        if (SGRHomeIndexDropped(list, cell.indexPath)) frame.size.height = 0;
+        if (started) frame.origin.y = cursor + gap;
+        frames[cell.indexPath] = [NSValue valueWithCGRect:frame];
+        if (frame.size.height > 0.5) cursor = CGRectGetMaxY(frame);
+        else if (!started) cursor = CGRectGetMinY(frame);
+        started = YES;
+    }
+    return frames;
+}
+
+static NSArray *applyFrames(NSArray *items, NSDictionary *frames, CGRect rect, BOOL hideHeadings) {
     NSMutableArray *out = [NSMutableArray array];
-    for (UICollectionViewLayoutAttributes *item in all) {
+    for (UICollectionViewLayoutAttributes *item in items) {
         UICollectionViewLayoutAttributes *a = item;
         NSValue *moved = a.representedElementCategory == UICollectionElementCategoryCell ? frames[a.indexPath] : nil;
         if (moved) {
             a = [item copy];
             a.frame = moved.CGRectValue;
-            if ([a.indexPath isEqual:sg_headingPath]) { a.hidden = YES; a.alpha = 0; }
+            if (hideHeadings && [a.indexPath isEqual:sg_headingPath]) { a.hidden = YES; a.alpha = 0; }
+            if (a.frame.size.height < 0.5) { a.hidden = YES; a.alpha = 0; }
         }
         if (CGRectIntersectsRect(a.frame, rect)) [out addObject:a];
     }
     return out;
 }
 
+%hook UICollectionViewCompositionalLayout
+- (NSArray<UICollectionViewLayoutAttributes *> *)layoutAttributesForElementsInRect:(CGRect)rect {
+    if (sg_reordering || sg_pageLayout != (UICollectionViewLayout *)self) return %orig;
+    // Asked for the whole list, so a block that moves into the rect is found and a dropped
+    // section above the rect still lifts what is on screen.
+    NSDictionary *frames = swappedFrames((UICollectionViewLayout *)self);
+    sg_reordering = YES;
+    NSArray *all = %orig(CGRectInfinite);
+    sg_reordering = NO;
+    if (frames) all = applyFrames(all, frames, CGRectInfinite, YES);
+    NSDictionary *closed = closedFrames((UICollectionViewLayout *)self, all);
+    sg_closedFrames = closed;
+    if (!frames && !closed) {
+        NSMutableArray *out = [NSMutableArray array];
+        for (UICollectionViewLayoutAttributes *item in all) {
+            if (CGRectIntersectsRect(item.frame, rect)) [out addObject:item];
+        }
+        return out;
+    }
+    if (!closed) return applyFrames(all, frames, rect, YES);
+    return applyFrames(all, closed, rect, NO);
+}
+
 - (UICollectionViewLayoutAttributes *)layoutAttributesForItemAtIndexPath:(NSIndexPath *)path {
     UICollectionViewLayoutAttributes *a = %orig;
     if (sg_reordering || sg_pageLayout != (UICollectionViewLayout *)self || !a) return a;
     NSValue *moved = swappedFrames((UICollectionViewLayout *)self)[path];
-    if (!moved) return a;
-    a = [a copy];
-    a.frame = moved.CGRectValue;
-    if ([path isEqual:sg_headingPath]) { a.hidden = YES; a.alpha = 0; }
+    if (moved) {
+        a = [a copy];
+        a.frame = moved.CGRectValue;
+        if ([path isEqual:sg_headingPath]) { a.hidden = YES; a.alpha = 0; }
+    }
+    NSValue *closed = sg_closedFrames[path];
+    if (closed) {
+        a = [a copy];
+        a.frame = closed.CGRectValue;
+        if (a.frame.size.height < 0.5) { a.hidden = YES; a.alpha = 0; }
+    } else {
+        UICollectionView *list = ((UICollectionViewLayout *)self).collectionView;
+        if (SGRHomeIndexDropped(list, path)) {
+            a = [a copy];
+            CGRect frame = a.frame;
+            frame.size.height = 0;
+            a.frame = frame;
+            a.hidden = YES;
+            a.alpha = 0;
+        }
+    }
     return a;
 }
 %end
@@ -200,27 +271,34 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewLayoutAttributes *result = %orig;
-    if (SGRHomeSectionCollapsed((UIView *)self)) {
-        result.size = CGSizeMake(result.size.width, 0);
-        return result;
-    }
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     UIView *content = ((UICollectionViewCell *)self).contentView.subviews.firstObject;
     // Home's sections only, as HomeSections.x tells them: a shelf on another page is not Home's top.
-    if (![NSStringFromClass(object_getClass(content)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return result;
+    BOOL homeSection = [NSStringFromClass(object_getClass(content)) containsString:@"Home_EvoPageImpl13HomeStructure"];
+    if (homeSection) {
+        UICollectionView *pageList = nil;
+        for (UIView *v = ((UIView *)self).superview; v; v = v.superview) {
+            if ([v isKindOfClass:UICollectionView.class]) { pageList = (UICollectionView *)v; break; }
+        }
+        if (pageList && pageList.collectionViewLayout != sg_pageLayout) {
+            sg_pageLayout = pageList.collectionViewLayout;
+            sg_shortcutsPath = sg_topPath = nil;
+            sg_closedFrames = nil;
+        }
+    }
+    if (SGRHomeSectionCollapsed((UIView *)self)) {
+        result.size = CGSizeMake(result.size.width, 0);
+        result.frame = CGRectMake(result.frame.origin.x, result.frame.origin.y, result.size.width, 0);
+        return result;
+    }
+    if (!homeSection) return result;
     UIView *root = content.subviews.firstObject;
     if (SGRHomeArtistShelf(root)) {
         result.size = CGSizeMake(result.size.width, 0);
+        result.frame = CGRectMake(result.frame.origin.x, result.frame.origin.y, result.size.width, 0);
+        SGRHomeRememberDrop((UIView *)self, YES);
         return result;
-    }
-    UICollectionView *pageList = nil;
-    for (UIView *v = ((UIView *)self).superview; v; v = v.superview) {
-        if ([v isKindOfClass:UICollectionView.class]) { pageList = (UICollectionView *)v; break; }
-    }
-    if (pageList && pageList.collectionViewLayout != sg_pageLayout) {
-        sg_pageLayout = pageList.collectionViewLayout;
-        sg_shortcutsPath = sg_topPath = nil;
     }
     if (root && ![root isKindOfClass:shelf ?: NSObject.class] && [root isKindOfClass:UICollectionView.class]) {
         UIView *first = ((UICollectionView *)root).visibleCells.firstObject;
@@ -426,6 +504,6 @@ static void followAlbum(UICollectionView *shelf) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI() || (!SGRHomeGlassStyle() && !SGFlag(SGRKeyHomeTopPicks, YES))) return;
+    if (!SGRedesignedUI()) return;
     %init;
 }

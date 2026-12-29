@@ -113,24 +113,44 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     UIView *player = self.player;
     if (!player.window || self.hidden || self.alpha < 0.01) return nil;
     if (SGRPlayerIsEpisode()) {
+        if (SGRPlayerLyricsOpen()) return nil;
         CGPoint inSelf = point;
+        UIView *more = SGRPlayerSpotifyMore(player);
+        if (more && more.window && !more.hidden && more.alpha > 0.05 && more.userInteractionEnabled) {
+            CGPoint local = [more convertPoint:inSelf fromView:self];
+            if ([more pointInside:local withEvent:event]) return [more hitTest:local withEvent:event] ?: more;
+        }
         for (UIView *row in SGRPlayerEpisodeRows()) {
-            if (!row.window || row.hidden || row.alpha < 0.05 || !row.userInteractionEnabled) continue;
+            if (!row.window || row.hidden || row.alpha < 0.05) continue;
             CGPoint local = [row convertPoint:inSelf fromView:self];
-            UIView *hit = [row hitTest:local withEvent:event];
+            UIView *hit = row.userInteractionEnabled ? [row hitTest:local withEvent:event] : nil;
             if (hit && hit != row) return hit;
             __block UIView *past = nil;
             SGForEachView(row, ^(UIView *view) {
                 if (past || view == row || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
                 NSString *name = NSStringFromClass(view.class);
                 if (![view isKindOfClass:UIControl.class] && ![name containsString:@"Slider"] && ![name containsString:@"Scrubber"]
-                    && ![name containsString:@"Switch"] && ![name containsString:@"Button"]) return;
+                    && ![name containsString:@"Switch"] && ![name containsString:@"Button"] && ![name containsString:@"Progress"]) return;
                 CGPoint inside = [view convertPoint:inSelf fromView:self];
                 if ([view pointInside:inside withEvent:event]) past = [view hitTest:inside withEvent:event] ?: view;
             });
             if (past) return past;
         }
-        UIView *video = SGRPlayerEpisodeVideoHit(player, [self convertPoint:inSelf toView:player]);
+        // A unit moved with a transform is drawn outside the stack, and the stack's own hit test
+        // stops at its bounds. Ask the player for any control drawn under the finger.
+        __block UIView *drawn = nil;
+        CGPoint inPlayer = [self convertPoint:inSelf toView:player];
+        SGForEachView(player, ^(UIView *view) {
+            if (drawn || view.hidden || view.alpha < 0.05 || !view.userInteractionEnabled) return;
+            NSString *name = NSStringFromClass(view.class);
+            BOOL control = [view isKindOfClass:UIControl.class] || [name containsString:@"Slider"] || [name containsString:@"Scrubber"]
+                || [name containsString:@"Button"] || [name containsString:@"Switch"];
+            if (!control || view.bounds.size.width < 16 || view.bounds.size.height < 16) return;
+            CGPoint local = [view convertPoint:inPlayer fromView:player];
+            if ([view pointInside:local withEvent:event]) drawn = [view hitTest:local withEvent:event] ?: view;
+        });
+        if (drawn) return drawn;
+        UIView *video = SGRPlayerEpisodeVideoHit(player, inPlayer);
         if (video) return video;
         // Video, Switch to audio, and the rest of the player sit under this overlay. Hand those
         // taps through instead of swallowing them.
@@ -196,12 +216,11 @@ void SGRPlayerPlaceControlReach(UIView *player) {
         objc_setAssociatedObject(player, &kControlReachKey, reach, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     UIView *stage = SGRPlayerIsEpisode() ? SGRPlayerEpisodeStage(player) : nil;
-    UIView *branch = player;
-    while (stage && branch.superview && branch.superview != stage) branch = branch.superview;
-    if (stage && stage != player && branch.superview == stage && ![stage isKindOfClass:UIScrollView.class]) {
-        NSArray<UIView *> *order = stage.subviews;
-        NSUInteger at = [order indexOfObject:branch];
-        if (reach.superview != stage || at + 1 >= order.count || order[at + 1] != reach) [stage insertSubview:reach aboveSubview:branch];
+    if (stage && stage != player) {
+        // The episode's scroll cards and masks sit above the player. The reach has to be in front
+        // of those, or the finger lands on a view that is only drawn behind the controls.
+        if (reach.superview != stage) [stage addSubview:reach];
+        else if (stage.subviews.lastObject != reach) [stage bringSubviewToFront:reach];
         if (!CGRectEqualToRect(reach.frame, stage.bounds)) reach.frame = stage.bounds;
         return;
     }

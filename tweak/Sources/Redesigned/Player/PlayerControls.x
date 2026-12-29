@@ -312,7 +312,11 @@ static CGFloat shareOnBar(UIView *bar, CGPoint point) {
 
 // Whether a tap at `point` in the duration unit's view seeks.
 BOOL SGRSeekTapLands(UIView *unit, UIView *slider, CGPoint point) {
-    if (!slider.window || ![slider isDescendantOfView:unit] || !CGRectContainsPoint(unit.bounds, point)) return NO;
+    if (!slider.window || ![slider isDescendantOfView:unit]) return NO;
+    // An episode's progress row is moved with a transform, so a tap on the drawn bar can land
+    // outside the unit's own bounds. The bar itself is what the tap has to be near.
+    CGRect barInUnit = [unit convertRect:slider.bounds fromView:slider];
+    if (!CGRectContainsPoint(unit.bounds, point) && !CGRectContainsPoint(CGRectInset(barInUnit, -kSeekReach, -kSeekReach), point)) return NO;
     if ([slider isKindOfClass:UIControl.class] && !((UIControl *)slider).enabled) return NO;
     CGRect bar = [unit convertRect:slider.bounds fromView:slider];
     if (point.x < CGRectGetMinX(bar) - kSeekReach || point.x > CGRectGetMaxX(bar) + kSeekReach) return NO;

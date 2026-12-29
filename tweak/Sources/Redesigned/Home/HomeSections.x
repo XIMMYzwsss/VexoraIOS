@@ -21,9 +21,9 @@
 // The DJ stays without its heading ("Your own personal DJ" over a card that says DJ): the stack is a plain
 // UIStackView, so the heading's LazyElementView is hidden before the cell is measured and the stack closes up.
 //
-// A dropped section still leaves the list's 24pt gap on either side of it (the shortcuts end at 216, the
-// next section starts at 240, 01.txt:30, :325): the spacing is the list layout's, which a cell's height
-// does not reach. Taking the sections out of the casita feed itself is what would close it.
+// A dropped section reports no height. The page layout still has to be told, or the shelf that was
+// measured before its cards said "Artist" keeps the tall space it was given and the next heading sits
+// under a blank band.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
@@ -35,6 +35,38 @@ typedef NS_ENUM(NSInteger, SGRHomeKind) {
 };
 
 static char kCollapsedKey;
+BOOL SGRHomeSectionCollapsed(UIView *cell);
+static NSMutableSet<NSString *> *sg_dropped;
+static __weak UICollectionView *sg_homeList;
+
+static NSString *dropKey(UICollectionView *list, NSIndexPath *path) {
+    return [NSString stringWithFormat:@"%p:%ld:%ld", list, (long)path.section, (long)path.item];
+}
+
+void SGRHomeRememberDrop(UIView *cell, BOOL dropped) {
+    if (![cell isKindOfClass:UICollectionViewCell.class]) return;
+    UICollectionView *list = [cell.superview isKindOfClass:UICollectionView.class] ? (UICollectionView *)cell.superview : nil;
+    NSIndexPath *path = list ? [list indexPathForCell:(UICollectionViewCell *)cell] : nil;
+    if (!list || !path) return;
+    sg_homeList = list;
+    if (!sg_dropped) sg_dropped = [NSMutableSet set];
+    NSString *key = dropKey(list, path);
+    BOOL had = [sg_dropped containsObject:key];
+    if (dropped == had) return;
+    if (dropped) [sg_dropped addObject:key];
+    else [sg_dropped removeObject:key];
+    __weak UICollectionView *weakList = list;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakList.collectionViewLayout invalidateLayout];
+    });
+}
+
+BOOL SGRHomeIndexDropped(UICollectionView *list, NSIndexPath *path) {
+    if (!list || !path || list != sg_homeList || !sg_dropped) return NO;
+    if ([sg_dropped containsObject:dropKey(list, path)]) return YES;
+    UICollectionViewCell *cell = [list cellForItemAtIndexPath:path];
+    return cell && SGRHomeSectionCollapsed(cell);
+}
 
 static BOOL classNames(Class cls, NSString *marker, NSMutableDictionary<NSString *, NSMutableDictionary *> *cache) {
     if (!cls || !marker) return NO;
@@ -171,10 +203,13 @@ static void expand(UICollectionViewCell *cell) {
     if (kind == SGRHomeKindDrop) {
         collapse(cell, MAX(1, result.size.height));
         result.size = CGSizeMake(result.size.width, 0);
+        result.frame = CGRectMake(result.frame.origin.x, result.frame.origin.y, result.size.width, 0);
+        SGRHomeRememberDrop(cell, YES);
         logOnce([@"dropped a section of " stringByAppendingString:rootName]);
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) expand(cell);
+        SGRHomeRememberDrop(cell, NO);
         logOnce([@"kept a section of " stringByAppendingString:rootName]);
     } else {
         logOnce([@"sized a section before its root was in, left as it is: " stringByAppendingString:rootName ?: @"no root"]);
@@ -190,7 +225,10 @@ static void expand(UICollectionViewCell *cell) {
     if (natural) collapse((UICollectionViewCell *)self, natural.doubleValue);
     else if (isSection(((UICollectionViewCell *)self).contentView)) {
         UIView *root = ((UICollectionViewCell *)self).contentView.subviews.firstObject.subviews.firstObject;
-        if (SGRHomeArtistShelf(root)) collapse((UICollectionViewCell *)self, MAX(1, ((UICollectionViewCell *)self).bounds.size.height));
+        if (SGRHomeArtistShelf(root)) {
+            collapse((UICollectionViewCell *)self, MAX(1, ((UICollectionViewCell *)self).bounds.size.height));
+            SGRHomeRememberDrop((UIView *)self, YES);
+        }
     }
 }
 
@@ -207,10 +245,14 @@ BOOL SGRHomeSectionCollapsed(UIView *cell) {
 BOOL SGRHomeArtistShelf(UIView *shelf) {
     if (![shelf isKindOfClass:UICollectionView.class]) return NO;
     __block BOOL artist = NO;
-    for (UIView *cell in ((UICollectionView *)shelf).visibleCells) {
+    UICollectionView *list = (UICollectionView *)shelf;
+    NSArray *cells = list.visibleCells.count ? list.visibleCells : list.subviews;
+    for (UIView *cell in cells) {
+        if (![cell isKindOfClass:UICollectionViewCell.class]) continue;
         SGForEachView(cell, ^(UIView *view) {
             if (artist || ![view isKindOfClass:UILabel.class]) return;
-            NSString *text = ((UILabel *)view).text.lowercaseString;
+            UILabel *label = (UILabel *)view;
+            NSString *text = (label.text.length ? label.text : label.accessibilityLabel).lowercaseString;
             if ([text isEqualToString:@"artist"] || [text hasPrefix:@"artist "]) artist = YES;
         });
         if (artist) return YES;

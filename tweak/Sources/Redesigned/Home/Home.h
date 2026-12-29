@@ -21,6 +21,9 @@
 BOOL SGRHomeSectionCollapsed(UIView *cell);
 // A Home shelf whose cards are artists, the circles over "Artist" and a name.
 BOOL SGRHomeArtistShelf(UIView *shelf);
+// The page list dropped this item, so its layout height has to close up.
+BOOL SGRHomeIndexDropped(UICollectionView *list, NSIndexPath *path);
+void SGRHomeRememberDrop(UIView *cell, BOOL dropped);
 
 // Styles a shortcut tile (id=Shortcut.Card.Home) and keeps its picture in step with its cover (HomeTiles.m).
 void SGRHomeStyleTile(UIView *tile);

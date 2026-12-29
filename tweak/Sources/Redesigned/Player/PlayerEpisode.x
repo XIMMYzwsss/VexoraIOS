@@ -191,6 +191,7 @@ static NSMapTable<CALayer *, CALayer *> *sg_masks;
 static NSMapTable<UIView *, UIView *> *sg_maskViews;
 static NSMapTable<CALayer *, NSNumber *> *sg_raised;
 static NSMapTable<UIView *, NSNumber *> *sg_covered;
+static NSMapTable<UIView *, NSNumber *> *sg_coveredTouch;
 static NSHashTable<CALayer *> *sg_unmasked;
 
 static void unmask(CALayer *layer) {
@@ -223,7 +224,10 @@ static void unclip(UIView *view, UIView *stage) {
 static void cover(UIView *view) {
     if (!view) return;
     if (![sg_covered objectForKey:view]) [sg_covered setObject:@(view.alpha) forKey:view];
+    if (sg_coveredTouch && ![sg_coveredTouch objectForKey:view]) [sg_coveredTouch setObject:@(view.userInteractionEnabled) forKey:view];
     if (view.alpha != 0) view.alpha = 0;
+    // Alpha 0 still takes the touch. The rows drawn over this view never see it.
+    if (view.userInteractionEnabled) view.userInteractionEnabled = NO;
 }
 
 static void raiseBranch(UIView *view) {
@@ -318,17 +322,21 @@ static void restoreEpisode(void) {
     }
     for (CALayer *layer in sg_raised.keyEnumerator.allObjects) layer.zPosition = [sg_raised objectForKey:layer].doubleValue;
     for (UIView *view in sg_covered.keyEnumerator.allObjects) view.alpha = [sg_covered objectForKey:view].doubleValue;
+    for (UIView *view in sg_coveredTouch.keyEnumerator.allObjects) view.userInteractionEnabled = [sg_coveredTouch objectForKey:view].boolValue;
     sg_unmasked = nil;
     sg_masks = nil;
     sg_maskViews = nil;
     sg_raised = nil;
     sg_covered = nil;
+    sg_coveredTouch = nil;
     UIView *list = sg_hiddenList;
     if (list) {
         list.alpha = 1;
         list.userInteractionEnabled = YES;
         list.accessibilityElementsHidden = NO;
     }
+    UIView *covers = SGRPlayerCoverList();
+    if (covers) covers.userInteractionEnabled = YES;
     sg_hiddenList = nil;
     sg_moved = nil;
     sg_unclipped = nil;
@@ -363,6 +371,7 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     if (!sg_maskViews) sg_maskViews = [NSMapTable weakToStrongObjectsMapTable];
     if (!sg_raised) sg_raised = [NSMapTable weakToStrongObjectsMapTable];
     if (!sg_covered) sg_covered = [NSMapTable weakToStrongObjectsMapTable];
+    if (!sg_coveredTouch) sg_coveredTouch = [NSMapTable weakToStrongObjectsMapTable];
 
     findUnits(player);
     UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
