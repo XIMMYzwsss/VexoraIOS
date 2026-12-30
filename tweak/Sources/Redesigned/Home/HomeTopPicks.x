@@ -397,20 +397,8 @@ static UICollectionView *pageListOf(UIView *shelf) {
 }
 
 // Cells made or reused after the gradient came carry Spotify's black again: cleared as they lay out.
-static BOOL homePlate(CGColorRef color) {
-    if (SGIsBaseSurface(color)) return YES;
-    if (!color || CFGetTypeID(color) != CGColorGetTypeID() || CGColorGetAlpha(color) < 0.85) return NO;
-    const CGFloat *c = CGColorGetComponents(color);
-    size_t n = CGColorGetNumberOfComponents(color);
-    CGFloat r = n == 2 ? c[0] : (n >= 3 ? c[0] : 1);
-    CGFloat g = n == 2 ? c[0] : (n >= 3 ? c[1] : 1);
-    CGFloat b = n == 2 ? c[0] : (n >= 3 ? c[2] : 1);
-    CGFloat brightest = MAX(r, MAX(g, b));
-    return brightest > 0.01 && brightest <= 0.32 && fabs(r - g) < 0.05 && fabs(g - b) < 0.05;
-}
-
 static void stripBase(UIView *cell, NSUInteger depth) {
-    if (homePlate(cell.layer.backgroundColor)) cell.layer.backgroundColor = NULL;
+    if (SGIsBaseSurface(cell.layer.backgroundColor)) cell.layer.backgroundColor = NULL;
     if (depth == 0) return;
     for (UIView *sub in cell.subviews) stripBase(sub, depth - 1);
 }
@@ -429,17 +417,11 @@ static void paintAura(UICollectionView *list, UIColor *color) {
             });
         }
     }
-    // Sit the wash in the visible top of the list. The old overscroll frame slid the accent above the clip
-    // after a scroll changed the inset, and the flat list background stayed on top.
-    if (list.backgroundColor) list.backgroundColor = UIColor.clearColor;
-    if (gradient.superlayer != list.layer) [list.layer insertSublayer:gradient atIndex:0];
-    CGFloat inset = list.adjustedContentInset.top;
-    CGRect frame = CGRectMake(0, -inset, list.bounds.size.width, inset + 320);
+    CGFloat over = 600, span = 620;
+    CGRect frame = CGRectMake(0, -over - list.adjustedContentInset.top, list.bounds.size.width, over + span);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(gradient.frame, frame)) gradient.frame = frame;
-    gradient.hidden = NO;
-    gradient.opacity = 1;
     [CATransaction commit];
     NSArray *to = @[(id)color.CGColor, (id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
     NSNumber *painted = objc_getAssociatedObject(list, &kAuraRGBKey);
@@ -468,19 +450,8 @@ static void followAlbum(UICollectionView *shelf) {
 %hook _TtC16Home_CarouselKit29TouchCancellingCollectionView
 - (void)layoutSubviews {
     %orig;
-    UICollectionView *list = (UICollectionView *)self;
-    BOOL nested = NO;
-    for (UIView *walk = list.superview; walk; walk = walk.superview) {
-        if ([walk isKindOfClass:UICollectionView.class]) { nested = YES; break; }
-    }
-    // The page list lays out on every scroll. Put the accent wash back when the page returns to the top.
-    if (!nested && list.bounds.size.height >= 300 && SGRHomeGlassStyle()) {
-        paintAura(list, SGRAccent());
-        if (list.superview) SGRPinAccentWash(list.superview);
-        return;
-    }
-    if (SGRHomeGlassStyle() || objc_getAssociatedObject(list.collectionViewLayout, &kLargeKey))
-        followAlbum(list);
+    if (SGRHomeGlassStyle() || objc_getAssociatedObject(((UICollectionView *)self).collectionViewLayout, &kLargeKey))
+        followAlbum((UICollectionView *)self);
 }
 
 - (void)setContentSize:(CGSize)size {
