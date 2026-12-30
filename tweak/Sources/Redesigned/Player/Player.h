@@ -70,6 +70,8 @@ UIView *SGRPlayerEpisodeStage(UIView *view);
 NSArray<UIView *> *SGRPlayerEpisodeRows(void);
 UIView *SGRPlayerEpisodeVideoHit(UIView *player, CGPoint inPlayer);
 BOOL SGRPlayerEpisodeVideoShowing(void);
+void SGRPlayerEpisodeVideoChanged(void);
+void SGRPlayerEpisodeRevealVideo(void);
 void SGRPlayerPlaceDeviceName(UIView *footer);
 
 #pragma mark - the lyrics in the player (PlayerLyrics.x)

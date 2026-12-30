@@ -240,6 +240,8 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
         @"ios-feature-nowplaying.sheet_style_npv": @NO,
         @"ios-nowplaying-scroll-impl.is_tap_to_scroll_disabled": @YES,
         @"ios-feature-nowplaying.video_podcasts_video_layer_disabled": @NO,
+        @"ios-feature-nowplaying.vertical_video_shows_format_disabled": @NO,
+        @"ios-feature-nowplaying-publisherskit.signals_video_podcasts_enabled": @YES,
         // Art around the play disc would sit under a bare glyph.
         @"ios-feature-nowplaying-elements.mixing_play_button": @NO,
     } mutableCopy];

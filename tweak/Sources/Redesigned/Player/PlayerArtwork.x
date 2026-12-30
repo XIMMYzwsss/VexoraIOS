@@ -261,6 +261,19 @@ static void watchHold(UIView *tilt) {
     [sg_tilts addObject:tilt];
     watchHold(tilt);
     SGRPlayerMotionCoverLaidOut();
+    if (SGRPlayerIsEpisode() && SGRPlayerEpisodeVideoShowing()) {
+        CGRect bounds = tilt.bounds;
+        CGPoint middle = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+        if (!CGSizeEqualToSize(cover.bounds.size, bounds.size)) cover.bounds = (CGRect){cover.bounds.origin, bounds.size};
+        if (!CGPointEqualToPoint(cover.center, middle)) cover.center = middle;
+        cover.layer.cornerRadius = 0;
+        cover.clipsToBounds = NO;
+        tilt.clipsToBounds = NO;
+        SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
+        plate.hidden = YES;
+        scaleCover(tilt, 1);
+        return;
+    }
     // The cover fills the tilt view (01.txt:37); bounds and center, unlike a frame, hold under the scale.
     CGRect bounds = tilt.bounds;
     CGPoint middle = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));

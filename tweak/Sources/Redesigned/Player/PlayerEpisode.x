@@ -15,10 +15,11 @@ static __weak UIView *sg_hiddenList;
 static NSHashTable<UIView *> *sg_moved, *sg_unclipped;
 static BOOL sg_laying;
 static BOOL sg_videoShowing;
+static BOOL sg_videoWanted;
 static CGRect sg_episodeSquare;
 
 BOOL SGRPlayerEpisodeVideoShowing(void) {
-    return sg_videoShowing;
+    return sg_videoShowing || sg_videoWanted || (SGRPlayerIsEpisode() && SGRPlayerSpotifyVideoShowing());
 }
 
 BOOL SGRPlayerIsEpisode(void) {
@@ -114,9 +115,55 @@ static BOOL switchToAudioVisible(UIView *root) {
     return found;
 }
 
+static BOOL labeledSwitch(UIView *root, NSString *needle) {
+    if (!root) return NO;
+    __block BOOL found = NO;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || view.hidden || view.alpha < 0.05) return;
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        if ([label containsString:needle]) found = YES;
+    });
+    return found;
+}
+
+// Video sits in the cover list, which the audio layout hides. Look through a hidden list so the
+// surface can be found and shown; alpha 0 is that hide, not Spotify taking the video away.
+// A video cell with no player layer is not enough: those cells can sit in the tree during audio.
+static BOOL videoViewPresent(UIView *root) {
+    if (!root) return NO;
+    __block BOOL found = NO;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || view.hidden || view.bounds.size.width < 80 || view.bounds.size.height < 80) return;
+        for (CALayer *layer in view.layer.sublayers) {
+            if ([NSStringFromClass(layer.class) containsString:@"AVPlayer"]) found = YES;
+        }
+    });
+    return found;
+}
+
 static BOOL episodeVideoShowing(UIView *player, UIView *stage) {
-    if (SGRPlayerSpotifyVideoShowing() || switchToAudioVisible(player) || switchToAudioVisible(stage)) return YES;
-    return NO;
+    BOOL detected = SGRPlayerSpotifyVideoShowing() || switchToAudioVisible(player) || switchToAudioVisible(stage)
+        || videoViewPresent(player) || videoViewPresent(stage);
+    if (detected) {
+        sg_videoWanted = NO;
+        return YES;
+    }
+    // Keep the list up after Switch to video until the surface arrives. A later Switch to video
+    // label means audio is back, and the next layout can hide the list again.
+    return sg_videoWanted;
+}
+
+void SGRPlayerEpisodeRevealVideo(void) {
+    if (!SGRPlayerIsEpisode()) return;
+    sg_videoWanted = YES;
+    sg_videoShowing = YES;
+    UIView *list = SGRPlayerCoverList();
+    if (!list) return;
+    list.hidden = NO;
+    list.alpha = 1;
+    list.userInteractionEnabled = YES;
+    list.accessibilityElementsHidden = NO;
+    list.layer.mask = nil;
 }
 
 static void findUnits(UIView *player) {
@@ -284,7 +331,7 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
             if ([name containsString:@"Switch"]) continue;
             if (sg_videoShowing) {
                 UIView *covers = SGRPlayerCoverList();
-                if ([name containsString:@"Video"] || holdsField(sibling)) continue;
+                if ([name containsString:@"Video"] || [name containsString:@"AVPlayer"] || holdsField(sibling)) continue;
                 if (covers && (sibling == covers || [sibling isDescendantOfView:covers] || [covers isDescendantOfView:sibling])) continue;
             }
             if (list || parent == stage || [name containsString:@"Gradient"] || [name containsString:@"Mask"]
@@ -310,6 +357,8 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
 }
 
 static void restoreEpisode(void) {
+    sg_videoWanted = NO;
+    sg_videoShowing = NO;
     if (!sg_moved && !sg_unclipped && !sg_hiddenList && !sg_covered) return;
     for (UIView *view in sg_moved.allObjects) view.transform = CGAffineTransformIdentity;
     for (UIView *view in sg_unclipped.allObjects) view.clipsToBounds = YES;
@@ -385,8 +434,10 @@ void SGRPlayerLayoutEpisode(UIView *view) {
         sg_hiddenList = list;
     } else if (list && sg_videoShowing) {
         if (list.alpha < 0.05) list.alpha = 1;
+        list.hidden = NO;
         list.userInteractionEnabled = YES;
         list.accessibilityElementsHidden = NO;
+        if (list.layer.mask) list.layer.mask = nil;
         sg_hiddenList = nil;
     }
 
@@ -563,6 +614,12 @@ UIView *SGRPlayerEpisodeVideoHit(UIView *player, CGPoint inPlayer) {
         found = [view hitTest:local withEvent:nil] ?: view;
     });
     return found;
+}
+
+void SGRPlayerEpisodeVideoChanged(void) {
+    if (!SGRPlayerIsEpisode()) return;
+    if (sg_player.window) SGRPlayerLayoutEpisode(sg_player);
+    else if (sg_stage.window) SGRPlayerLayoutEpisode(sg_stage);
 }
 
 CGRect SGRPlayerEpisodeCoverFrameIn(UIView *host) {

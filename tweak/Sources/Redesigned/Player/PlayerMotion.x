@@ -513,7 +513,9 @@ static void setCoverShown(BOOL shown, BOOL animated) {
 
 BOOL SGRPlayerSquareCoverShown(void) {
     if (SGRPlayerLyricsOpen()) return NO;
-    if (SGRPlayerIsEpisode()) return NO;
+    // Episodes hide the cover list for audio. Video podcasts draw in that same list, so it has to
+    // come back while the video is showing; the mask below is what otherwise keeps it invisible.
+    if (SGRPlayerIsEpisode()) return SGRPlayerEpisodeVideoShowing();
     SGRPlayerBackgroundKind background = SGRPlayerBackground();
     return background != SGRPlayerBackgroundFill
         && !(background == SGRPlayerBackgroundAnimated
@@ -698,6 +700,7 @@ static void videoSurface(id unit, BOOL attached) {
         else [sg_videos removeObject:unit];
         if (videoShowing() == was) return;
         SGLog(@"redesign player: Spotify's video %@", was ? @"gone, the clip looked up again" : @"showing, the clip away");
+        SGRPlayerEpisodeVideoChanged();
         [sg_follower restart];
     });
 }

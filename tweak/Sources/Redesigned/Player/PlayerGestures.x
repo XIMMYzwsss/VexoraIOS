@@ -81,7 +81,18 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
     if (SGRPlayerIsEpisode()) {
         UIView *host = SGRPlayerEpisodeView(cover) ?: player;
         CGPoint inHost = [cover convertPoint:point toView:host];
-        if (SGRPlayerEpisodeVideoHit(host, inHost)) return YES;
+        if (SGRPlayerEpisodeVideoHit(host, inHost)) {
+            UIView *hit = SGRPlayerEpisodeVideoHit(host, inHost);
+            for (UIView *walk = hit; walk; walk = walk.superview) {
+                NSString *label = walk.accessibilityLabel.lowercaseString ?: @"";
+                if ([label containsString:@"switch to audio"]) break;
+                if ([label containsString:@"switch to video"]) {
+                    SGRPlayerEpisodeRevealVideo();
+                    break;
+                }
+            }
+            return YES;
+        }
         for (UIView *row in SGRPlayerEpisodeRows()) {
             CGRect frame = [row convertRect:row.bounds toView:host];
             if (CGRectContainsPoint(CGRectInset(frame, -16, -16), inHost)) return YES;
@@ -151,7 +162,16 @@ static BOOL SGRCoverHitPassesThrough(UIView *cover, CGPoint point) {
         });
         if (drawn) return drawn;
         UIView *video = SGRPlayerEpisodeVideoHit(player, inPlayer);
-        if (video) return video;
+        if (video) {
+            BOOL toVideo = NO;
+            for (UIView *walk = video; walk; walk = walk.superview) {
+                NSString *label = walk.accessibilityLabel.lowercaseString ?: @"";
+                if ([label containsString:@"switch to audio"]) break;
+                if ([label containsString:@"switch to video"]) { toVideo = YES; break; }
+            }
+            if (toVideo) SGRPlayerEpisodeRevealVideo();
+            return video;
+        }
         // Video, Switch to audio, and the rest of the player sit under this overlay. Hand those
         // taps through instead of swallowing them.
         return nil;

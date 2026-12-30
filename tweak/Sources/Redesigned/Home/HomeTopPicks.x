@@ -18,7 +18,7 @@
 static const CGFloat kScale = 1.4, kSmallest = 120, kHeading = 40;
 // Room added under a large card's text, so a long title or an author's name stays inside the glass card.
 static const CGFloat kTextRoom = 24;
-static char kAuraKey, kAuraShownKey, kAuraImageKey, kAuraTriesKey;
+static char kAuraKey, kAuraRGBKey;
 static char kLargeKey, kNaturalKey, kWrappedKey, kWidthKey, kAskedKey;
 static _Thread_local BOOL sg_enlarging;
 // The narrowest size kSmallest or more wide the running provider made, at Spotify's width: its cards.
@@ -388,19 +388,10 @@ static void pokeCards(UICollectionView *shelf) {
     }
 }
 
-// The page's gradient: behind the list, in the colour of the cover at the shelf's leading edge, so it changes as the
-// large shelf is scrolled. Cells lose their base-surface backgrounds so it shows through.
+// The page's gradient: behind the list, locked to the accent. Cells lose their base-surface backgrounds so it shows through.
 static UICollectionView *pageListOf(UIView *shelf) {
     for (UIView *v = shelf.superview; v; v = v.superview) {
         if ([v isKindOfClass:UICollectionView.class] && v != shelf) return (UICollectionView *)v;
-    }
-    return nil;
-}
-
-static UIImage *coverOf(UIView *card) {
-    UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kAuraImageKey);
-    for (UIView *sub in holder.subviews) {
-        if ([sub isKindOfClass:UIImageView.class] && ((UIImageView *)sub).image) return ((UIImageView *)sub).image;
     }
     return nil;
 }
@@ -433,52 +424,26 @@ static void paintAura(UICollectionView *list, UIColor *color) {
     if (!CGRectEqualToRect(gradient.frame, frame)) gradient.frame = frame;
     [CATransaction commit];
     NSArray *to = @[(id)color.CGColor, (id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
+    NSNumber *painted = objc_getAssociatedObject(list, &kAuraRGBKey);
+    if (painted && painted.integerValue == SGRAccentRGB() && gradient.colors.count == 3) {
+        gradient.colors = to;
+        return;
+    }
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
     fade.fromValue = gradient.presentationLayer.colors ?: gradient.colors;
     fade.toValue = to;
     fade.duration = SGRCrossfade;
     [gradient addAnimation:fade forKey:@"colors"];
     gradient.colors = to;
+    objc_setAssociatedObject(list, &kAuraRGBKey, @(SGRAccentRGB()), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void followAlbum(UICollectionView *shelf) {
     if (SGFlag(SGRKeyHomeTopPicks, YES)) pokeCards(shelf);
     if (!SGRHomeGlassStyle()) return;
     UICollectionView *list = pageListOf(shelf);
-    if (!list) return;
-    UIView *lead = nil;
-    CGFloat best = CGFLOAT_MAX, edge = shelf.contentOffset.x + SGRSideMargin;
-    for (UICollectionViewCell *cell in shelf.visibleCells) {
-        CGFloat d = fabs(CGRectGetMinX(cell.frame) - edge);
-        if (d < best) { best = d; lead = cell; }
-    }
-    UIImage *image = lead ? coverOf(lead) : nil;
-    if (!image) {
-        // The covers arrive after the first layout: look again until one has.
-        NSNumber *tries = objc_getAssociatedObject(shelf, &kAuraTriesKey);
-        if (tries.integerValue < 20) {
-            objc_setAssociatedObject(shelf, &kAuraTriesKey, @(tries.integerValue + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            __weak UICollectionView *again = shelf;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [again setNeedsLayout];
-            });
-        }
-        return;
-    }
-    if (objc_getAssociatedObject(shelf, &kAuraShownKey) == image) return;
-    objc_setAssociatedObject(shelf, &kAuraShownKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    __weak UICollectionView *weakShelf = shelf;
-    SGRPaletteRequest request = {0};
-    [SGRPalette paletteForImage:image request:request completion:^(SGRPalette *palette) {
-        UICollectionView *s = weakShelf;
-        if (!s || !palette || objc_getAssociatedObject(s, &kAuraShownKey) != image) return;
-        UICollectionView *page = pageListOf(s);
-        // The field colour is dark by design: lift it so the gradient reads like the cover's colour.
-        CGFloat h, sat, b, a;
-        UIColor *c = palette.fieldColor;
-        if ([c getHue:&h saturation:&sat brightness:&b alpha:&a]) c = [UIColor colorWithHue:h saturation:MIN(1, sat * 1.1) brightness:MIN(0.6, MAX(b, 0.1) * 1.9) alpha:1];
-        if (page) paintAura(page, c);
-    }];
+    // The wash stays on the accent. Cover colours used to replace it as the shelf scrolled.
+    if (list) paintAura(list, SGRAccent());
 }
 
 // The large shelf's cards sized themselves after its cell was measured and no longer fit: measure the cell again.
