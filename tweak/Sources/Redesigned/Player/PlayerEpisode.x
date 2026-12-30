@@ -2,6 +2,7 @@
 // their own, so the music layout left the rows bunched in the upper half of the screen and on top of each
 // other. Episodes are laid out here against the whole screen, from the footer up. Music stays on its own path.
 #import <math.h>
+#import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
@@ -115,44 +116,68 @@ static BOOL switchToAudioVisible(UIView *root) {
     return found;
 }
 
-// Video sits in the cover list, which the audio layout hides. Look through a hidden list so the
-// surface can be found and shown; alpha 0 is that hide, not Spotify taking the video away.
-// A video cell with no player layer is not enough: those cells can sit in the tree during audio.
-static BOOL videoViewPresent(UIView *root) {
+static BOOL brokenVideo(UIView *root) {
     if (!root) return NO;
     __block BOOL found = NO;
     SGForEachView(root, ^(UIView *view) {
-        if (found || view.hidden || view.bounds.size.width < 80 || view.bounds.size.height < 80) return;
-        for (CALayer *layer in view.layer.sublayers) {
-            if ([NSStringFromClass(layer.class) containsString:@"AVPlayer"]) found = YES;
+        if (found || view.hidden || view.alpha < 0.05) return;
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        NSString *text = [view isKindOfClass:UILabel.class] ? (((UILabel *)view).text.lowercaseString ?: @"") : @"";
+        NSString *blob = [label stringByAppendingFormat:@" %@", text];
+        if ([blob containsString:@"error"] || [blob containsString:@"unavailable"] || [blob containsString:@"can't play"]
+            || [blob containsString:@"cannot play"] || [blob containsString:@"try again"] || [blob containsString:@"failed"]) {
+            found = YES;
         }
     });
     return found;
 }
 
+// A player layer that never drew a frame is the broken video surface, not a picture to show.
+static BOOL videoReady(UIView *root) {
+    if (!root) return NO;
+    __block BOOL found = NO;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || view.hidden || view.bounds.size.width < 80 || view.bounds.size.height < 80) return;
+        for (CALayer *layer in view.layer.sublayers) {
+            if (![layer isKindOfClass:AVPlayerLayer.class]) continue;
+            if (((AVPlayerLayer *)layer).readyForDisplay) found = YES;
+        }
+    });
+    return found;
+}
+
+static void hideBrokenVideo(UIView *root) {
+    if (!root) return;
+    SGForEachView(root, ^(UIView *view) {
+        if (view.hidden || view.bounds.size.width < 40) return;
+        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
+        NSString *text = [view isKindOfClass:UILabel.class] ? (((UILabel *)view).text.lowercaseString ?: @"") : @"";
+        NSString *name = NSStringFromClass(view.class);
+        NSString *blob = [NSString stringWithFormat:@"%@ %@ %@", label, text, name.lowercaseString];
+        if ([blob containsString:@"error"] || [blob containsString:@"unavailable"] || [blob containsString:@"can't play"]
+            || [blob containsString:@"cannot play"] || [blob containsString:@"try again"]) {
+            view.alpha = 0;
+            view.userInteractionEnabled = NO;
+        }
+    });
+}
+
 static BOOL episodeVideoShowing(UIView *player, UIView *stage) {
-    BOOL detected = SGRPlayerSpotifyVideoShowing() || switchToAudioVisible(player) || switchToAudioVisible(stage)
-        || videoViewPresent(player) || videoViewPresent(stage);
-    if (detected) {
+    if (brokenVideo(player) || brokenVideo(stage)) {
+        sg_videoWanted = NO;
+        return NO;
+    }
+    if (videoReady(player) || videoReady(stage)) {
         sg_videoWanted = NO;
         return YES;
     }
-    // Keep the list up after Switch to video until the surface arrives. A later Switch to video
-    // label means audio is back, and the next layout can hide the list again.
-    return sg_videoWanted;
+    return NO;
 }
 
 void SGRPlayerEpisodeRevealVideo(void) {
-    if (!SGRPlayerIsEpisode()) return;
-    sg_videoWanted = YES;
-    sg_videoShowing = YES;
-    UIView *list = SGRPlayerCoverList();
-    if (!list) return;
-    list.hidden = NO;
-    list.alpha = 1;
-    list.userInteractionEnabled = YES;
-    list.accessibilityElementsHidden = NO;
-    list.layer.mask = nil;
+    // Switch to video stays Spotify's button. Showing the cover list before a frame is ready puts the
+    // broken-image surface over the controls.
+    sg_videoWanted = NO;
 }
 
 static void findUnits(UIView *player) {
@@ -414,6 +439,8 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     findUnits(player);
     UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
 
+    hideBrokenVideo(player);
+    hideBrokenVideo(stage);
     sg_videoShowing = episodeVideoShowing(player, stage);
     UIView *list = SGRPlayerCoverList();
     if (list && !sg_videoShowing) {

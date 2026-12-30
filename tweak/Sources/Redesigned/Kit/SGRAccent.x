@@ -1,6 +1,8 @@
 #import "Core/SGCore.h"
 #import "SGRAccent.h"
 #import "Settings/SGPageStyle.h"
+#import <math.h>
+#import <objc/runtime.h>
 
 static const uint32_t kGreens[] = {0x1ED760, 0x1DB954};
 
@@ -152,6 +154,74 @@ static id swappedValue(id value) {
     %orig(used);
 }
 %end
+
+static char kWashKey;
+
+static BOOL darkPlate(CGColorRef color) {
+    if (!color || CFGetTypeID(color) != CGColorGetTypeID() || CGColorGetAlpha(color) < 0.85) return NO;
+    const CGFloat *c = CGColorGetComponents(color);
+    size_t n = CGColorGetNumberOfComponents(color);
+    CGFloat r, g, b;
+    if (n == 2) {
+        r = g = b = c[0];
+    } else if (n >= 3) {
+        r = c[0];
+        g = c[1];
+        b = c[2];
+    } else {
+        return NO;
+    }
+    CGFloat brightest = MAX(r, MAX(g, b));
+    if (brightest <= 0.01 || brightest > 0.32) return NO;
+    return fabs(r - g) < 0.05 && fabs(g - b) < 0.05 && fabs(r - b) < 0.05;
+}
+
+static void clearDarkPlates(UIView *view, UIView *page) {
+    if (view != page) {
+        NSString *name = NSStringFromClass(view.class);
+        BOOL keep = [name hasPrefix:@"SGR"] || [view isKindOfClass:UIImageView.class] || [view isKindOfClass:UILabel.class]
+            || [view isKindOfClass:UIControl.class];
+        if (!keep && view.backgroundColor && darkPlate(view.backgroundColor.CGColor)
+            && view.bounds.size.width >= page.bounds.size.width * 0.7 && view.bounds.size.height >= 40) {
+            view.backgroundColor = UIColor.clearColor;
+            view.opaque = NO;
+        }
+        if ([view isKindOfClass:UIScrollView.class]) {
+            UIScrollView *scroll = (UIScrollView *)view;
+            if (scroll.backgroundColor && darkPlate(scroll.backgroundColor.CGColor)) scroll.backgroundColor = UIColor.clearColor;
+            UIView *background = scroll.backgroundView;
+            if (background.backgroundColor && darkPlate(background.backgroundColor.CGColor)) background.backgroundColor = UIColor.clearColor;
+        }
+    }
+    for (UIView *sub in view.subviews) {
+        if ([NSStringFromClass(sub.class) hasPrefix:@"SGR"]) continue;
+        clearDarkPlates(sub, page);
+    }
+}
+
+void SGRPinAccentWash(UIView *page) {
+    if (!page || page.bounds.size.width < 50 || page.bounds.size.height < 80) return;
+    clearDarkPlates(page, page);
+    CAGradientLayer *wash = objc_getAssociatedObject(page, &kWashKey);
+    if (!wash) {
+        wash = [CAGradientLayer layer];
+        wash.zPosition = -1;
+        objc_setAssociatedObject(page, &kWashKey, wash, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (wash.superlayer != page.layer) [page.layer insertSublayer:wash atIndex:0];
+    UIColor *accent = SGRAccent();
+    CGFloat height = MIN(360, MAX(220, page.bounds.size.height * 0.42));
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    wash.frame = CGRectMake(0, 0, page.bounds.size.width, height);
+    wash.colors = @[(id)[accent colorWithAlphaComponent:0.92].CGColor, (id)[accent colorWithAlphaComponent:0].CGColor];
+    wash.locations = @[@0, @1];
+    wash.startPoint = CGPointMake(0.5, 0);
+    wash.endPoint = CGPointMake(0.5, 1);
+    wash.hidden = NO;
+    wash.opacity = 1;
+    [CATransaction commit];
+}
 
 %ctor {
     if (!SGRedesignedUI()) return;

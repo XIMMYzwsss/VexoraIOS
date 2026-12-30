@@ -417,11 +417,17 @@ static void paintAura(UICollectionView *list, UIColor *color) {
             });
         }
     }
-    CGFloat over = 600, span = 620;
-    CGRect frame = CGRectMake(0, -over - list.adjustedContentInset.top, list.bounds.size.width, over + span);
+    // Sit the wash in the visible top of the list. The old overscroll frame slid the accent above the clip
+    // after a scroll changed the inset, and the flat list background stayed on top.
+    if (list.backgroundColor) list.backgroundColor = UIColor.clearColor;
+    if (gradient.superlayer != list.layer) [list.layer insertSublayer:gradient atIndex:0];
+    CGFloat inset = list.adjustedContentInset.top;
+    CGRect frame = CGRectMake(0, -inset, list.bounds.size.width, inset + 320);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(gradient.frame, frame)) gradient.frame = frame;
+    gradient.hidden = NO;
+    gradient.opacity = 1;
     [CATransaction commit];
     NSArray *to = @[(id)color.CGColor, (id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
     NSNumber *painted = objc_getAssociatedObject(list, &kAuraRGBKey);
