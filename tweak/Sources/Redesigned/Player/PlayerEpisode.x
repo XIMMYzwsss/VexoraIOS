@@ -115,17 +115,6 @@ static BOOL switchToAudioVisible(UIView *root) {
     return found;
 }
 
-static BOOL labeledSwitch(UIView *root, NSString *needle) {
-    if (!root) return NO;
-    __block BOOL found = NO;
-    SGForEachView(root, ^(UIView *view) {
-        if (found || view.hidden || view.alpha < 0.05) return;
-        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
-        if ([label containsString:needle]) found = YES;
-    });
-    return found;
-}
-
 // Video sits in the cover list, which the audio layout hides. Look through a hidden list so the
 // surface can be found and shown; alpha 0 is that hide, not Spotify taking the video away.
 // A video cell with no player layer is not enough: those cells can sit in the tree during audio.
