@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "SGRAccent.h"
+#import "SGRTokens.h"
 #import "Settings/SGPageStyle.h"
 #import <math.h>
 #import <objc/runtime.h>
@@ -189,8 +190,6 @@ static void clearDarkPlates(UIView *view, UIView *page) {
         if ([view isKindOfClass:UIScrollView.class]) {
             UIScrollView *scroll = (UIScrollView *)view;
             if (scroll.backgroundColor && darkPlate(scroll.backgroundColor.CGColor)) scroll.backgroundColor = UIColor.clearColor;
-            UIView *background = scroll.backgroundView;
-            if (background.backgroundColor && darkPlate(background.backgroundColor.CGColor)) background.backgroundColor = UIColor.clearColor;
         }
     }
     for (UIView *sub in view.subviews) {

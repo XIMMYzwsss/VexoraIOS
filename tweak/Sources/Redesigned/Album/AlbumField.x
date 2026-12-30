@@ -83,6 +83,8 @@ static SGRArtworkField *fieldIn(UIView *page) {
     for (UIView *sub in list.subviews) {
         if (sub.backgroundColor && SGIsBaseSurface(sub.backgroundColor.CGColor)) sub.backgroundColor = UIColor.clearColor;
     }
+    UIView *page = SGRAlbumPageOf(list);
+    if (page) SGRPinAccentWash(page);
 }
 %end
 

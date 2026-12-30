@@ -20,7 +20,7 @@ static BOOL sg_videoWanted;
 static CGRect sg_episodeSquare;
 
 BOOL SGRPlayerEpisodeVideoShowing(void) {
-    return sg_videoShowing || sg_videoWanted || (SGRPlayerIsEpisode() && SGRPlayerSpotifyVideoShowing());
+    return sg_videoShowing;
 }
 
 BOOL SGRPlayerIsEpisode(void) {
@@ -105,16 +105,7 @@ static BOOL shownIn(UIView *view, UIView *root) {
     return YES;
 }
 
-static BOOL switchToAudioVisible(UIView *root) {
-    if (!root) return NO;
-    __block BOOL found = NO;
-    SGForEachView(root, ^(UIView *view) {
-        if (found || view.hidden || view.alpha < 0.05) return;
-        NSString *label = view.accessibilityLabel.lowercaseString ?: @"";
-        if ([label containsString:@"switch to audio"]) found = YES;
-    });
-    return found;
-}
+static NSHashTable<UIView *> *sg_hiddenVideo;
 
 static BOOL brokenVideo(UIView *root) {
     if (!root) return NO;
@@ -132,18 +123,46 @@ static BOOL brokenVideo(UIView *root) {
     return found;
 }
 
+static BOOL layerHasReadyVideo(CALayer *layer) {
+    if (!layer) return NO;
+    if ([layer isKindOfClass:AVPlayerLayer.class] && ((AVPlayerLayer *)layer).readyForDisplay) return YES;
+    for (CALayer *sub in layer.sublayers) {
+        if (layerHasReadyVideo(sub)) return YES;
+    }
+    return NO;
+}
+
+static BOOL layerHasPlayer(CALayer *layer) {
+    if (!layer) return NO;
+    if ([layer isKindOfClass:AVPlayerLayer.class]) return YES;
+    for (CALayer *sub in layer.sublayers) {
+        if (layerHasPlayer(sub)) return YES;
+    }
+    return NO;
+}
+
 // A player layer that never drew a frame is the broken video surface, not a picture to show.
 static BOOL videoReady(UIView *root) {
     if (!root) return NO;
     __block BOOL found = NO;
     SGForEachView(root, ^(UIView *view) {
         if (found || view.hidden || view.bounds.size.width < 80 || view.bounds.size.height < 80) return;
-        for (CALayer *layer in view.layer.sublayers) {
-            if (![layer isKindOfClass:AVPlayerLayer.class]) continue;
-            if (((AVPlayerLayer *)layer).readyForDisplay) found = YES;
-        }
+        if (layerHasReadyVideo(view.layer)) found = YES;
     });
     return found;
+}
+
+static BOOL videoSurfaceView(UIView *view) {
+    NSString *name = NSStringFromClass(view.class);
+    if ([name containsString:@"AudioVideoSwitch"] || [name containsString:@"MusicPodcastSwitcher"]) return NO;
+    return [name containsString:@"Video"] || [name containsString:@"AVPlayer"] || layerHasPlayer(view.layer);
+}
+
+static void rememberHiddenVideo(UIView *view) {
+    if (!sg_hiddenVideo) sg_hiddenVideo = [NSHashTable weakObjectsHashTable];
+    [sg_hiddenVideo addObject:view];
+    view.alpha = 0;
+    view.userInteractionEnabled = NO;
 }
 
 static void hideBrokenVideo(UIView *root) {
@@ -154,12 +173,22 @@ static void hideBrokenVideo(UIView *root) {
         NSString *text = [view isKindOfClass:UILabel.class] ? (((UILabel *)view).text.lowercaseString ?: @"") : @"";
         NSString *name = NSStringFromClass(view.class);
         NSString *blob = [NSString stringWithFormat:@"%@ %@ %@", label, text, name.lowercaseString];
-        if ([blob containsString:@"error"] || [blob containsString:@"unavailable"] || [blob containsString:@"can't play"]
-            || [blob containsString:@"cannot play"] || [blob containsString:@"try again"]) {
-            view.alpha = 0;
-            view.userInteractionEnabled = NO;
-        }
+        BOOL labeled = [blob containsString:@"error"] || [blob containsString:@"unavailable"] || [blob containsString:@"can't play"]
+            || [blob containsString:@"cannot play"] || [blob containsString:@"try again"];
+        BOOL failedSurface = videoSurfaceView(view) && view.bounds.size.width >= 80 && view.bounds.size.height >= 80
+            && !layerHasReadyVideo(view.layer);
+        if (labeled || failedSurface) rememberHiddenVideo(view);
     });
+}
+
+static void showReadyVideo(UIView *root) {
+    if (!root) return;
+    for (UIView *view in sg_hiddenVideo.allObjects) {
+        if (![view isDescendantOfView:root] && view != root) continue;
+        view.alpha = 1;
+        view.userInteractionEnabled = YES;
+        [sg_hiddenVideo removeObject:view];
+    }
 }
 
 static BOOL episodeVideoShowing(UIView *player, UIView *stage) {
@@ -373,6 +402,11 @@ static void uncover(UIView *player, UIView *stage, UIView *rows) {
 static void restoreEpisode(void) {
     sg_videoWanted = NO;
     sg_videoShowing = NO;
+    for (UIView *view in sg_hiddenVideo.allObjects) {
+        view.alpha = 1;
+        view.userInteractionEnabled = YES;
+    }
+    sg_hiddenVideo = nil;
     if (!sg_moved && !sg_unclipped && !sg_hiddenList && !sg_covered) return;
     for (UIView *view in sg_moved.allObjects) view.transform = CGAffineTransformIdentity;
     for (UIView *view in sg_unclipped.allObjects) view.clipsToBounds = YES;
@@ -439,9 +473,14 @@ void SGRPlayerLayoutEpisode(UIView *view) {
     findUnits(player);
     UIView *info = sg_info, *duration = sg_duration, *controls = sg_controls, *footer = sg_footer, *floating = sg_floating;
 
-    hideBrokenVideo(player);
-    hideBrokenVideo(stage);
     sg_videoShowing = episodeVideoShowing(player, stage);
+    if (sg_videoShowing) {
+        showReadyVideo(player);
+        showReadyVideo(stage);
+    } else {
+        hideBrokenVideo(player);
+        hideBrokenVideo(stage);
+    }
     UIView *list = SGRPlayerCoverList();
     if (list && !sg_videoShowing) {
         if (list.alpha != 0) list.alpha = 0;

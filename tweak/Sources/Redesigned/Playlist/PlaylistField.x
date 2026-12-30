@@ -68,6 +68,7 @@ static SGRArtworkField *fieldIn(UIView *page) {
     %orig;
     UIScrollView *list = (UIScrollView *)self;
     if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
+    if (sgr_playlistRoot) SGRPinAccentWash(sgr_playlistRoot);
 }
 %end
 
